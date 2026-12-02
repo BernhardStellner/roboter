@@ -493,6 +493,7 @@ export default function Planner() {
   }
 
   const checking = false;
+  const [confirmReset, setConfirmReset] = useState(false);
   const productStage = state.step >= STEP_MANUFACTURER;
   const canNext =
     state.step === 0
@@ -613,14 +614,30 @@ export default function Planner() {
           <p className="text-xs text-anthracite-light md:hidden">
             Schritt {state.step + 1} von {STEPS.length}: <strong className="text-anthracite">{STEPS[state.step]}</strong>
           </p>
-          <button
-            onClick={() => {
-              if (window.confirm("Planung wirklich zurücksetzen? Alles Gezeichnete wird gelöscht.")) reset();
-            }}
-            className="shrink-0 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:brightness-110 md:text-sm"
-          >
-            ↺ Neu planen
-          </button>
+          {confirmReset ? (
+            <div className="flex shrink-0 items-center gap-1 text-xs md:text-sm" role="group" aria-label="Planung zurücksetzen?">
+              <span className="max-sm:hidden">Alles löschen?</span>
+              <button
+                onClick={() => {
+                  setConfirmReset(false);
+                  reset();
+                }}
+                className="rounded-xl bg-accent px-3 py-1.5 font-bold text-white shadow-sm"
+              >
+                Ja, neu planen
+              </button>
+              <button onClick={() => setConfirmReset(false)} className="rounded-xl border border-black/15 px-3 py-1.5">
+                Abbrechen
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => setConfirmReset(true)}
+              className="shrink-0 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:brightness-110 md:text-sm"
+            >
+              ↺ Neu planen
+            </button>
+          )}
         </div>
         <nav aria-label="Fortschritt" className={`border-b border-black/5 px-5 pb-3 pt-2 ${productStage ? "mx-auto w-full max-w-3xl" : ""}`}>
           <ol className="flex gap-1">
