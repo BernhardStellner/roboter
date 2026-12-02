@@ -12,7 +12,7 @@ export const PAINT_SIZES = [
 ];
 
 export const PAINT_TOOLS: { tool: PaintTool; label: string; swatch: string }[] = [
-  { tool: "mow", label: "Mähen", swatch: "#4caf50" },
+  { tool: "mow", label: "Mähen", swatch: "repeating-linear-gradient(60deg,#5aa646 0 3px,#4a9238 3px 6px)" },
   { tool: "nomow", label: "Nicht mähen", swatch: "#787878" },
   { tool: "erase", label: "Radierer", swatch: "repeating-linear-gradient(45deg,#fff 0 4px,#ddd 4px 8px)" },
   { tool: "pan", label: "Verschieben", swatch: "" },
