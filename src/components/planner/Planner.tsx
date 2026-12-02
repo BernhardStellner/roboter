@@ -39,6 +39,7 @@ export default function Planner() {
   const map = useRef<MLMap | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [base, setBase] = useState<"ortho" | "street">("ortho");
+  const [labels, setLabels] = useState(true);
   const [parcelStatus, setParcelStatus] = useState<ParcelFetch>("idle");
   const [sheetOpen, setSheetOpen] = useState(true);
   const stateRef = useRef<PlanState>(state);
@@ -62,6 +63,7 @@ export default function Planner() {
         sources: {
           ortho: { type: "raster", tiles: [t.ortho], tileSize: 256, maxzoom: t.maxZoom, attribution },
           street: { type: "raster", tiles: [t.street], tileSize: 256, maxzoom: t.maxZoom, attribution },
+          overlay: { type: "raster", tiles: [t.overlay], tileSize: 256, maxzoom: t.maxZoom },
           parcels: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           address: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           plan: { type: "geojson", data: EMPTY_FC },
@@ -70,6 +72,7 @@ export default function Planner() {
         layers: [
           { id: "street", type: "raster", source: "street", layout: { visibility: "none" } },
           { id: "ortho", type: "raster", source: "ortho" },
+          { id: "overlay", type: "raster", source: "overlay" },
           { id: "parcels-fill", type: "fill", source: "parcels", paint: { "fill-color": "#4f9a3a", "fill-opacity": 0.18 } },
           { id: "parcels-line", type: "line", source: "parcels", paint: { "line-color": "#ffffff", "line-width": 2.5, "line-dasharray": [2, 1] } },
           { id: "plan-fill", type: "fill", source: "plan", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.4 } },
@@ -99,7 +102,8 @@ export default function Planner() {
     if (!m || !mapReady) return;
     m.setLayoutProperty("ortho", "visibility", base === "ortho" ? "visible" : "none");
     m.setLayoutProperty("street", "visibility", base === "street" ? "visible" : "none");
-  }, [base, mapReady]);
+    m.setLayoutProperty("overlay", "visibility", base === "ortho" && labels ? "visible" : "none");
+  }, [base, labels, mapReady]);
 
   // Grundstücke und Adresse darstellen
   useEffect(() => {
@@ -262,6 +266,16 @@ export default function Planner() {
                 {b === "ortho" ? "Luftbild" : "Karte"}
               </button>
             ))}
+            {base === "ortho" && (
+              <button
+                onClick={() => setLabels((l) => !l)}
+                aria-pressed={labels}
+                title="Orte und Straßen einblenden"
+                className={`border-l border-black/10 px-3 py-2 text-sm font-medium ${labels ? "bg-brand text-white" : ""}`}
+              >
+                Beschriftung
+              </button>
+            )}
           </div>
           <div className="flex overflow-hidden rounded-xl bg-white shadow">
             <button disabled={!canUndo} onClick={undo} title="Rückgängig (Strg+Z)" className="px-3 py-2 text-sm disabled:opacity-30">

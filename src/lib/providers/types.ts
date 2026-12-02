@@ -42,7 +42,7 @@ export interface GeocodingProvider {
 export interface OrthophotoProvider {
   readonly id: string;
   /** XYZ/WMTS-Kachel-URL-Templates für MapLibre */
-  tiles(): { ortho: string; street: string; maxZoom: number; attribution: Attribution };
+  tiles(): { ortho: string; street: string; overlay: string; maxZoom: number; attribution: Attribution };
 }
 
 export interface Parcel {

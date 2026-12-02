@@ -16,6 +16,8 @@ export const basemapProvider: OrthophotoProvider = {
     return {
       ortho: "https://mapsneu.wien.gv.at/basemap/bmaporthofoto30cm/normal/google3857/{z}/{y}/{x}.jpeg",
       street: "https://mapsneu.wien.gv.at/basemap/geolandbasemap/normal/google3857/{z}/{y}/{x}.png",
+      // Beschriftung (Orte, Straßen, Hausnummern) als transparente Ebene über dem Luftbild
+      overlay: "https://mapsneu.wien.gv.at/basemap/bmapoverlay/normal/google3857/{z}/{y}/{x}.png",
       maxZoom: 19,
       attribution: { text: "Datenquelle: basemap.at", url: "https://basemap.at", license: "CC BY 4.0" },
     };
