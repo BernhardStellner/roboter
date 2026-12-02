@@ -15,7 +15,7 @@ import type { Product } from "@/lib/products/types";
  */
 export const RECOMMEND_RULES = {
   /** Kapazitätsreserve in % auf die Netto-Mähfläche */
-  reserveBasePercent: 10,
+  reserveBasePercent: 25,
   /** Zuschlag bei vielen Hindernissen (verwinkelte Fläche) */
   reserveComplexPercent: 10,
   complexObstacleCount: 8,
@@ -160,8 +160,12 @@ export function recommend(products: Product[], i: RecommendInput, r = RECOMMEND_
   const suitable = evals.filter((e) => e.stage === "B").sort((a, b) => Number(b.matchesWishes) - Number(a.matchesWishes) || byScore(a, b));
   const wishSuitable = suitable.filter((e) => e.matchesWishes);
   const primary = (wishSuitable[0] ?? suitable[0]) ? { ...(wishSuitable[0] ?? suitable[0]), stage: "A" as Stage } : null;
-  const alternatives = suitable.filter((e) => e.product.id !== primary?.product.id).slice(0, r.alternatives);
-  const restricted = evals.filter((e) => e.stage === "C").sort((a, b) => Number(b.matchesWishes) - Number(a.matchesWishes) || byScore(a, b));
+  // Wünsche (Hersteller, Kabel/kabellos) sind Filter: passt mindestens ein Modell, werden nur passende gezeigt
+  const pool = wishSuitable.length ? wishSuitable : suitable;
+  const alternatives = pool.filter((e) => e.product.id !== primary?.product.id).slice(0, r.alternatives);
+  const restrictedAll = evals.filter((e) => e.stage === "C").sort((a, b) => Number(b.matchesWishes) - Number(a.matchesWishes) || byScore(a, b));
+  const restrictedWish = restrictedAll.filter((e) => e.matchesWishes);
+  const restricted = wishSuitable.length || restrictedWish.length ? restrictedWish : restrictedAll;
   const excluded = evals.filter((e) => e.stage === "D").sort((a, b) => Number(b.matchesWishes) - Number(a.matchesWishes) || (b.product.maxAreaM2 ?? 0) - (a.product.maxAreaM2 ?? 0));
 
   let risk: Risk, riskText: string;

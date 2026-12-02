@@ -21,7 +21,9 @@ export interface InquiryPdfData {
   };
   wishes: string[];
   estimate: { label: string; value: string }[];
-  images: { plan: string | null; slope: string | null; logo: string | null };
+  images: { plan: string | null; slope: string | null; logo: string | null; product?: string | null; brand?: string | null };
+  productCredit?: string;
+  priceCents?: number | null;
   company: { brand: string; legalName: string; street: string; city: string; email: string; website: string };
 }
 
@@ -48,116 +50,229 @@ const fmt1 = (v: number) => new Intl.NumberFormat("de-AT", { maximumFractionDigi
 export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
   const { jsPDF } = await import("jspdf");
   const doc = new jsPDF({ unit: "mm", format: "a4", compress: true });
-  const W = 210, M = 15, CW = W - 2 * M;
+  const W = 210, M = 15, CW = W - 2 * M, BOTTOM = 278;
   let y = 0;
 
-  const header = () => {
-    doc.setFillColor(...BRAND);
-    doc.rect(0, 0, W, 3, "F");
-    if (d.images.logo) {
-      try {
-        doc.addImage(d.images.logo, "PNG", M, 8, 32, 20);
-      } catch {
-        /* Logo optional */
-      }
+  const fmtImg = (url: string) => (url.startsWith("data:image/png") ? "PNG" : "JPEG");
+  const safeImage = (url: string | null | undefined, x: number, yy: number, w: number, h: number) => {
+    if (!url) return false;
+    try {
+      doc.addImage(url, fmtImg(url), x, yy, w, h);
+      return true;
+    } catch {
+      return false;
     }
-    doc.setFont("helvetica", "bold").setFontSize(15).setTextColor(40);
-    doc.text("Mähroboter-Planung", W - M, 15, { align: "right" });
-    doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(90);
-    doc.text(clean(`Anfrage ${d.number} · ${d.createdAt.toLocaleDateString("de-AT")} ${d.createdAt.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" })}`), W - M, 21, { align: "right" });
-    y = 34;
+  };
+  const dims = async (url: string) => {
+    try {
+      const i = await loadImage(url);
+      return { w: i.width || 1, h: i.height || 1 };
+    } catch {
+      return { w: 4, h: 3 };
+    }
+  };
+
+  const header = (first: boolean) => {
+    doc.setFillColor(...BRAND).rect(0, 0, W, 4, "F");
+    doc.setFillColor(...ACCENT).rect(0, 4, W, 1, "F");
+    if (first) {
+      safeImage(d.images.logo, M, 10, 34, 21);
+      doc.setFont("helvetica", "bold").setFontSize(18).setTextColor(...BRAND);
+      doc.text("Mähroboter-Planung", W - M, 18, { align: "right" });
+      doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(100);
+      doc.text(clean(`Anfrage ${d.number}`), W - M, 24, { align: "right" });
+      doc.text(clean(`${d.createdAt.toLocaleDateString("de-AT")}, ${d.createdAt.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" })} Uhr`), W - M, 28.5, { align: "right" });
+      y = 40;
+    } else {
+      doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(...BRAND).text("Mähroboter-Planung", M, 12);
+      doc.setFont("helvetica", "normal").setTextColor(120).text(clean(`Anfrage ${d.number}`), W - M, 12, { align: "right" });
+      y = 22;
+    }
   };
   const footer = () => {
     const n = doc.getNumberOfPages();
     for (let i = 1; i <= n; i++) {
       doc.setPage(i);
+      doc.setDrawColor(220).setLineWidth(0.2).line(M, 284, W - M, 284);
       doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(120);
-      doc.text(clean(`${d.company.brand} · ${d.company.legalName} · ${d.company.street}, ${d.company.city} · ${d.company.email}`), M, 290);
-      doc.text(`Seite ${i} von ${n}`, W - M, 290, { align: "right" });
+      doc.text(clean(`${d.company.brand} · ${d.company.legalName} · ${d.company.street}, ${d.company.city} · ${d.company.email}`), M, 289);
+      doc.text(`Seite ${i} von ${n}`, W - M, 289, { align: "right" });
     }
   };
   const need = (h: number) => {
-    if (y + h > 280) {
+    if (y + h > BOTTOM) {
       doc.addPage();
-      header();
+      header(false);
     }
   };
-  const h2 = (t: string) => {
-    need(12);
-    doc.setFont("helvetica", "bold").setFontSize(11.5).setTextColor(...BRAND);
-    doc.text(clean(t), M, y);
-    y += 2;
-    doc.setDrawColor(...BRAND).setLineWidth(0.3).line(M, y, W - M, y);
-    y += 5;
+  const h2 = (t: string, minFollow = 20) => {
+    y += 3;
+    need(10 + minFollow);
+    doc.setFillColor(...BRAND).rect(M, y - 4.2, 1.4, 5.6, "F");
+    doc.setFont("helvetica", "bold").setFontSize(12).setTextColor(...BRAND);
+    doc.text(clean(t), M + 4, y);
+    y += 6;
   };
-  const para = (t: string, size = 9.5, color = 50) => {
-    doc.setFont("helvetica", "normal").setFontSize(size).setTextColor(color);
+  const para = (t: string, size = 9.5, color: number | [number, number, number] = 50, style: "normal" | "bold" | "italic" = "normal") => {
+    doc.setFont("helvetica", style).setFontSize(size);
+    if (Array.isArray(color)) doc.setTextColor(...color);
+    else doc.setTextColor(color);
     const lines = doc.splitTextToSize(clean(t), CW);
-    need(lines.length * size * 0.42 + 1);
+    const lh = size * 0.42;
+    need(lines.length * lh + 1);
     doc.text(lines, M, y);
-    y += lines.length * size * 0.42 + 1.5;
+    y += lines.length * lh + 1.8;
   };
-  const table = (rows: [string, string][], col = 62) => {
+  /** zweispaltige Tabelle mit Zebrastreifen */
+  const table = (rows: [string, string][], col = 62, opts: { right?: boolean; total?: number } = {}) => {
     doc.setFontSize(9.5);
-    for (const [k, v] of rows) {
-      const lines = doc.splitTextToSize(clean(v), CW - col);
-      need(lines.length * 4.2 + 0.8);
-      doc.setFont("helvetica", "normal").setTextColor(100);
-      doc.text(clean(k), M, y);
-      doc.setFont("helvetica", "bold").setTextColor(40);
-      doc.text(lines, M + col, y);
-      y += lines.length * 4.2 + 0.8;
-    }
-    y += 2;
+    rows.forEach(([k, v], idx) => {
+      const isTotal = opts.total === idx;
+      const lines = doc.splitTextToSize(clean(v), CW - col - 4);
+      const h = lines.length * 4.2 + 2.6;
+      need(h);
+      if (isTotal) {
+        doc.setFillColor(...BRAND).rect(M, y - 4, CW, h, "F");
+      } else if (idx % 2 === 0) {
+        doc.setFillColor(244, 248, 248).rect(M, y - 4, CW, h, "F");
+      }
+      doc.setFont("helvetica", isTotal ? "bold" : "normal").setTextColor(isTotal ? 255 : 95);
+      doc.text(clean(k), M + 2.5, y);
+      doc.setFont("helvetica", "bold").setTextColor(isTotal ? 255 : 35);
+      if (opts.right) doc.text(lines, W - M - 2.5, y, { align: "right" });
+      else doc.text(lines, M + col, y);
+      y += h;
+    });
+    y += 3;
   };
-  const image = async (url: string, maxH: number) => {
-    const img = await loadImage(url);
-    const h = Math.min(maxH, (CW * img.height) / img.width);
-    const w = (h * img.width) / img.height;
-    need(h + 3);
-    doc.addImage(url, "JPEG", M + (CW - w) / 2, y, w, h);
-    doc.setDrawColor(200).setLineWidth(0.2).rect(M + (CW - w) / 2, y, w, h);
+  const image = async (url: string, maxH: number, caption?: string) => {
+    const { w: iw, h: ih } = await dims(url);
+    const h = Math.min(maxH, (CW * ih) / iw);
+    const w = (h * iw) / ih;
+    need(h + (caption ? 8 : 4));
+    const x = M + (CW - w) / 2;
+    safeImage(url, x, y, w, h);
+    doc.setDrawColor(210).setLineWidth(0.2).rect(x, y, w, h);
     y += h + 3;
+    if (caption) para(caption, 8, 110, "italic");
   };
 
-  header();
+  header(true);
 
-  // Kunde
-  h2("Kontakt");
+  // ---------- Seite 1: Überblick ----------
+  doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(40);
+  doc.text(clean(`Planung für ${d.customer.name}`), M, y);
+  y += 5;
+  doc.setFont("helvetica", "normal").setFontSize(9.5).setTextColor(100);
+  doc.text(doc.splitTextToSize(clean(d.address), CW), M, y);
+  y += 7;
+
+  // Kennzahlen
+  const tiles: { label: string; value: string; color?: [number, number, number] }[] = [
+    { label: "Mähfläche", value: `${fmt0(d.areas.netM2)} m²` },
+    { label: "Steigung (95 % der Fläche)", value: d.slope ? `bis ${fmt1(d.slope.p95Percent)} %` : "vor Ort prüfen" },
+    { label: "Eignung", value: RISK_TEXT[d.recommendation.risk], color: RISK_COLOR[d.recommendation.risk] },
+  ];
+  const tw = (CW - 8) / 3;
+  tiles.forEach((t, i) => {
+    const x = M + i * (tw + 4);
+    doc.setFillColor(244, 248, 248).roundedRect(x, y, tw, 17, 2, 2, "F");
+    if (t.color) doc.setFillColor(...t.color).circle(x + 5, y + 11.2, 2, "F");
+    doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(100).text(clean(t.label), x + 3, y + 5.5);
+    doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(35).text(clean(t.value), x + (t.color ? 9 : 3), y + 12.5);
+  });
+  y += 23;
+  para(d.recommendation.riskText, 9.5, 60, "bold");
+
+  // Empfehlung mit Foto
+  const c = d.recommendation.chosen;
+  if (c) {
+    h2(c.isPrimary ? "Unsere Empfehlung" : "Vom Kunden gewähltes Modell", 50);
+    const boxY = y - 1;
+    const imgW = 58, imgH = 43.5;
+    doc.setDrawColor(215).setLineWidth(0.3).roundedRect(M, boxY, CW, imgH + 6, 2, 2, "S");
+    const hasImg = safeImage(d.images.product, M + 3, boxY + 3, imgW, imgH);
+    if (!hasImg) {
+      doc.setFillColor(240, 240, 240).rect(M + 3, boxY + 3, imgW, imgH, "F");
+      doc.setFont("helvetica", "normal").setFontSize(8).setTextColor(140).text("Kein Foto", M + 3 + imgW / 2, boxY + 3 + imgH / 2, { align: "center" });
+    }
+    const tx = M + imgW + 8;
+    let ty = boxY + 7;
+    if (d.images.brand) {
+      const { w: bw, h: bh } = await dims(d.images.brand);
+      const lh = 6, lw = Math.min(32, (lh * bw) / bh);
+      safeImage(d.images.brand, tx, ty - 3, lw, (lw * bh) / bw);
+      ty += 7;
+    }
+    doc.setFont("helvetica", "bold").setFontSize(13).setTextColor(35);
+    const nameLines = doc.splitTextToSize(clean(c.name), W - M - tx - 3);
+    doc.text(nameLines, tx, ty);
+    ty += nameLines.length * 5.5 + 1;
+    doc.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(90);
+    for (const [k, v] of c.specs.slice(0, 4)) {
+      doc.text(clean(`${k}: ${v}`), tx, ty);
+      ty += 4;
+    }
+    if (d.priceCents != null) {
+      doc.setFont("helvetica", "bold").setFontSize(15).setTextColor(...ACCENT);
+      doc.text(clean(eur(d.priceCents)), W - M - 4, boxY + imgH + 2, { align: "right" });
+      doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(110).text("UVP inkl. MwSt.", W - M - 4, boxY + imgH + 5.2, { align: "right" });
+    }
+    y = boxY + imgH + 6 + 3;
+    if (d.productCredit) para(`Bild: ${d.productCredit}`, 7, 140);
+    y += 2;
+  }
+
+  // Kosten
+  h2("Kostenschätzung", 30);
+  const totalIdx = d.estimate.findIndex((e) => e.label.startsWith("Summe"));
+  table(d.estimate.map((e) => [e.label, e.value]), 62, { right: true, total: totalIdx >= 0 ? totalIdx : undefined });
+  para(
+    "Unverbindliche Kostenschätzung: UVP der Hersteller inkl. 20 % USt. Technische Machbarkeit und endgültiges Angebot bestätigt LET'S DOIT ROTH nach Prüfung bzw. Besichtigung.",
+    8,
+    110,
+  );
+
+  // Kontakt
+  h2("Kontakt", 25);
   table([
     ["Name", d.customer.name],
     ["E-Mail", d.customer.email],
     ...(d.customer.phone ? ([["Telefon", d.customer.phone]] as [string, string][]) : []),
     ["Installationsadresse", d.address],
     ...(d.parcels.length ? ([["Grundstück(e)", d.parcels.join("; ")]] as [string, string][]) : []),
+    ...(d.wishes.length ? ([["Wünsche", d.wishes.join(", ")]] as [string, string][]) : []),
   ]);
-  if (d.customer.message) para(`Nachricht: ${d.customer.message}`);
+  if (d.customer.message) para(`Nachricht: ${d.customer.message}`, 9.5, 50, "italic");
 
-  // Plan
-  h2("Gartenplan");
-  if (d.images.plan) await image(d.images.plan, 115);
+  // ---------- Gartenplan ----------
+  doc.addPage();
+  header(false);
+  h2("Gartenplan", 100);
+  if (d.images.plan) await image(d.images.plan, 115, "Grün = eingezeichnete Mähfläche. Alles, was nicht grün eingezeichnet ist, wird nicht gemäht.");
+  else para("Grün eingezeichnet = Mähfläche. Nicht eingezeichnete Flächen werden nicht gemäht.", 9, 90, "italic");
   table([
     ["Netto-Mähfläche", `${fmt0(d.areas.netM2)} m²`],
     ...(d.areas.parcelM2 ? ([["Grundstücksfläche", `${fmt0(d.areas.parcelM2)} m²`]] as [string, string][]) : []),
     ["Mähzonen", d.areas.zones.map((z) => `${z.name} ${fmt0(z.netM2)} m²`).join(", ") || "–"],
     ["Umfang Mähfläche", `${fmt0(d.areas.perimeterM)} m`],
-    ["Begrenzungskabel (Schätzung)", d.areas.wireM ? `ca. ${fmt0(d.areas.wireM)} m` : "–"],
+    ["Begrenzungskabel (Schätzung)", d.areas.wireM ? `ca. ${fmt0(d.areas.wireM)} m (nur bei Modellen mit Kabel)` : "–"],
     ["Hindernisse", d.obstacles.map((o) => (o.count > 1 ? `${o.count}× ${o.label}` : o.label)).join(", ") || "keine"],
   ]);
 
-  // Gelände
-  h2("Gelände und Steigung");
+  // ---------- Gelände ----------
+  h2("Gelände und Steigung", d.slope && d.images.slope ? 110 : 30);
   if (d.slope) {
-    if (d.images.slope) await image(d.images.slope, 105);
-    // Legende
-    need(8);
+    if (d.images.slope) await image(d.images.slope, 95);
+    need(10);
+    y += 2;
     let x = M;
     doc.setFontSize(8.5);
-    for (const c of SLOPE_CLASSES) {
-      const rgb = [1, 3, 5].map((i) => parseInt(c.color.slice(i, i + 2), 16)) as [number, number, number];
-      doc.setFillColor(...rgb).rect(x, y - 3, 4, 4, "F");
-      doc.setFont("helvetica", "normal").setTextColor(60).text(clean(c.label), x + 5.5, y);
-      x += 30;
+    for (const sc of SLOPE_CLASSES) {
+      const rgb = [1, 3, 5].map((i) => parseInt(sc.color.slice(i, i + 2), 16)) as [number, number, number];
+      doc.setFillColor(...rgb).roundedRect(x, y - 3, 4, 4, 0.8, 0.8, "F");
+      doc.setFont("helvetica", "normal").setTextColor(60).text(clean(sc.label), x + 5.5, y);
+      x += 36;
     }
     y += 6;
     table([
@@ -169,48 +284,29 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
     ]);
   } else para("Für die Mähfläche liegen keine Geländedaten vor. Die Steigung wird bei der Besichtigung geprüft.");
 
-  // Empfehlung
-  h2("Empfehlung");
-  need(10);
-  doc.setFillColor(...RISK_COLOR[d.recommendation.risk]).roundedRect(M, y - 4, 18, 6, 1.5, 1.5, "F");
-  doc.setFont("helvetica", "bold").setFontSize(9).setTextColor(d.recommendation.risk === "yellow" ? 40 : 255).text(RISK_TEXT[d.recommendation.risk], M + 9, y, { align: "center" });
-  doc.setFont("helvetica", "bold").setFontSize(10).setTextColor(40);
-  const rt = doc.splitTextToSize(clean(d.recommendation.riskText), CW - 22);
-  doc.text(rt, M + 22, y);
-  y += rt.length * 4.4 + 3;
-  if (d.wishes.length) para(`Wünsche des Kunden: ${d.wishes.join(", ")}`, 9, 90);
-  const c = d.recommendation.chosen;
+  // ---------- Modell im Detail ----------
   if (c) {
-    need(10);
-    doc.setFont("helvetica", "bold").setFontSize(12).setTextColor(...ACCENT);
-    doc.text(clean(`${c.isPrimary ? "Empfohlen" : "Vom Kunden gewählt"}: ${c.name}`), M, y);
-    y += 6;
+    h2(`Modell im Detail: ${c.name}`, 30);
     table(c.specs);
-    for (const p of c.pros) para(`+ ${p}`, 9, 60);
-    for (const w of c.warnings) para(`! ${w}`, 9, 150);
+    for (const p of c.pros) para(`+  ${p}`, 9, [46, 125, 50]);
+    for (const w of c.warnings) para(`!  ${w}`, 9, [190, 90, 20]);
+    y += 1;
   }
-  if (d.recommendation.alternatives.length) para(`Alternativen: ${d.recommendation.alternatives.join(", ")}`, 9, 80);
+  if (d.recommendation.alternatives.length) para(`Weitere passende Modelle: ${d.recommendation.alternatives.join(", ")}`, 9, 80);
 
-  // Kosten
-  h2("Kostenschätzung");
-  table(d.estimate.map((e) => [e.label, e.value]));
-  para(
-    "Die angezeigten Preise stellen eine unverbindliche Kostenschätzung dar (UVP der Hersteller, inkl. 20 % USt). Die technische Machbarkeit und das endgültige Angebot werden durch LET'S DOIT ROTH bestätigt.",
-    8.5,
-    90,
-  );
-
-  h2("Hinweise und Quellen");
+  h2("Hinweise und Quellen", 15);
   para(
     "Grundstücksgrenzen, Gebäude und Flächen sind aus amtlichen Geodaten und Luftbildern abgeleitet und können ungenau oder veraltet sein. Herstellerangaben laut offiziellen Herstellerseiten. Diese Planung ersetzt keine Besichtigung vor Ort.",
     8.5,
     90,
   );
-  para("Quellen: Luftbild basemap.at (CC BY 4.0); Kataster und Höhenmodell BEV – Bundesamt für Eich- und Vermessungswesen (CC BY 4.0).", 8, 110);
+  para("Quellen: Luftbild basemap.at (CC BY 4.0); Kataster und Höhenmodell BEV – Bundesamt für Eich- und Vermessungswesen (CC BY 4.0). Produktfotos und Logos: jeweiliger Hersteller.", 8, 110);
 
   footer();
   return doc.output("blob");
 }
+
+const eur = (cents: number) => new Intl.NumberFormat("de-AT", { style: "currency", currency: "EUR" }).format(cents / 100);
 
 function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((res, rej) => {

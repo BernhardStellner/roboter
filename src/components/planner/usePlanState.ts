@@ -81,7 +81,7 @@ export const EMPTY_STATE: PlanState = {
   paint: null,
   address: null,
   manufacturers: [],
-  noPreference: false,
+  noPreference: true,
   wirePreference: "any",
   selectedProductId: null,
   travel: null,

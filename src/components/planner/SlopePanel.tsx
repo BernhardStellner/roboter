@@ -68,7 +68,7 @@ export default function SlopePanel({ state, set, onShowSpot }: Props) {
     <div className="space-y-4">
       <h2 className="text-xl font-bold">Geländeanalyse Ihrer Mähfläche</h2>
       <p className="text-sm text-anthracite-light">
-        Wir haben die Steigung Ihrer Mähfläche aus dem amtlichen Geländemodell (1-m-Raster) berechnet. Die Karte zeigt, wo es steil wird.
+        Wir haben die Steigung Ihrer Mähfläche aus dem amtlichen Geländemodell (1-m-Raster) berechnet. Mit „Steigung anzeigen“ sehen Sie auf der Karte, wo es steil wird.
       </p>
       {status === "running" && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Steigung wird berechnet …</div>}
       {status === "error" && (

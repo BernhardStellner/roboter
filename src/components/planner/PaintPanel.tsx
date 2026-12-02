@@ -24,8 +24,9 @@ export function PaintToolbar({ tool, setTool, size, setSize, areaM2, onNext }: {
     <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-white/95 p-2 shadow-lg">
       {onNext && (
         <div className="flex w-full items-center justify-between gap-2 px-1 md:hidden">
-          <span className="text-sm">
+          <span className="text-sm leading-tight">
             Mähfläche <strong>{fmt0.format(areaM2)} m²</strong>
+            <span className="block text-[11px] text-anthracite-light">Nur Grünes wird gemäht</span>
           </span>
           <button onClick={onNext} disabled={areaM2 <= 0} className="rounded-xl bg-brand px-4 py-2 text-sm font-bold text-white disabled:opacity-40">
             Weiter
@@ -75,13 +76,16 @@ type Props = {
   onClear: () => void;
 };
 
-/** Schritt „Flächen“: einfach anmalen */
+/** Schritt „Flächen“: Mähfläche einzeichnen */
 export default function PaintPanel({ areas, busy, hasPaint, onSuggest, onClear }: Props) {
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold">Mähfläche anmalen</h2>
+      <h2 className="text-xl font-bold">Mähfläche einzeichnen</h2>
       <p className="text-sm text-anthracite-light">
-        Malen Sie auf dem Luftbild alles <strong className="text-lawn">grün</strong> an, was gemäht werden soll, und <strong>grau</strong>, was nicht gemäht werden darf (z. B. Beete, Teich, Terrasse). Mit dem Radierer korrigieren Sie. Zum Verschieben der Karte „Verschieben“ wählen oder mit zwei Fingern ziehen.
+        Zeichnen Sie auf dem Luftbild <strong className="text-lawn">grün</strong> ein, was gemäht werden soll. Mit <strong>grau</strong> markieren Sie Stellen innerhalb der Rasenfläche, die ausgespart werden (z. B. Beete, Teich, Terrasse). Mit dem Radierer korrigieren Sie. Zum Verschieben der Karte „Verschieben“ wählen oder mit zwei Fingern ziehen.
+      </p>
+      <p className="rounded-2xl bg-surface p-3 text-xs text-anthracite-light">
+        <strong className="text-anthracite">Wichtig:</strong> Alles, was nicht grün eingezeichnet ist, wird nicht gemäht.
       </p>
       {busy && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Luftbild wird ausgewertet und vorgezeichnet …</div>}
       <div className="grid grid-cols-2 gap-2 text-center">

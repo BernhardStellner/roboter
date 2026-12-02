@@ -1,0 +1,42 @@
+# Produktfotos
+
+Herstellerbilder, übernommen am 02.12.2026 auf Wunsch von ROTH (Händler). Nutzung nur im Rahmen der Händlerbeziehung; im Admin-Bereich austauschbar.
+
+| Produkt | Bild | Seite |
+|---|---|---|
+| gardena-sileno-city-600-m | https://media.husqvarnagroup.com/image/BL-318426.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-sileno-city-600-m/970450603.html |
+| gardena-sileno-minimo-250-m | https://media.husqvarnagroup.com/image/YX-862968.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-sileno-minimo-250-m/970462803.html |
+| gardena-sileno-minimo-500-m | https://media.husqvarnagroup.com/image/YX-862968.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-sileno-minimo-500-m/970462903.html |
+| gardena-smart-sileno-free-1200-m | https://media.husqvarnagroup.com/image/SP-585222.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-free-set-1200-m-kabellos/970801403.html |
+| gardena-smart-sileno-free-600-m | https://media.husqvarnagroup.com/image/SP-585222.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-free-set-600-m-kabellos/970620903.html |
+| gardena-smart-sileno-free-700-m | https://media.husqvarnagroup.com/image/SP-585222.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-free-700-m-kabellos/970807047.html |
+| gardena-smart-sileno-free-800-m | https://media.husqvarnagroup.com/image/SP-585222.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-free-set-800-m-kabellos/970716103.html |
+| gardena-smart-sileno-max-1000-m | https://media.husqvarnagroup.com/image/FP-955232.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-max-1.000-m/970802347.html |
+| gardena-smart-sileno-max-1200-m | https://media.husqvarnagroup.com/image/FP-955232.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-max-1.200-m/970713003.html |
+| gardena-smart-sileno-max-1500-m | https://media.husqvarnagroup.com/image/FP-955232.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-max-1.500-m/970713103.html |
+| gardena-smart-sileno-max-800-m | https://media.husqvarnagroup.com/image/FP-955232.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-max-800-m/970620803.html |
+| gardena-smart-sileno-pro-600-m | https://media.husqvarnagroup.com/image/IJ-934587.png?optimize=low&format=webply&height=520&width=750&fit=bounds | https://www.gardena.com/at/produkte/rasenpflege/maehroboter/maehroboter-smart-sileno-pro-600-m/970713403.html |
+| husqvarna-automower-305 | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/p/pf/pf-943017.jpg | https://www.husqvarna.com/at/maehroboter/automower-305/ |
+| husqvarna-automower-305e-nera | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/j/jx/jx-806065.jpg | https://www.husqvarna.com/at/maehroboter/automower-305e-nera/ |
+| husqvarna-automower-310e-nera | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/h/h310/18/h310-1892.png | https://www.husqvarna.com/at/maehroboter/automower-310e-nera/ |
+| husqvarna-automower-312v | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/l/lv/lv-714802.jpg | https://www.husqvarna.com/at/maehroboter/automower-312v/ |
+| husqvarna-automower-315-mark-ii | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/a/aq/aq-146778.jpg | https://www.husqvarna.com/at/maehroboter/automower-315-mark-ii/ |
+| husqvarna-automower-320-nera | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/q/qo/qo-580996.jpg | https://www.husqvarna.com/at/maehroboter/automower-320nera/ |
+| husqvarna-automower-430v-nera | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/q/qo/qo-124452.jpg | https://www.husqvarna.com/at/maehroboter/automower-430v-nera/ |
+| husqvarna-automower-435x-awd-nera-mit-epos | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/u/ut/ut-426126.jpg | https://www.husqvarna.com/at/maehroboter/automower-435x-awd-nera-mit-kabelloser-epos-technologie/ |
+| husqvarna-automower-450v-nera | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/s/sg/sg-529429.jpg | https://www.husqvarna.com/at/maehroboter/automower-450v-nera/ |
+| husqvarna-automower-aspire-r4 | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/k/kv/kv-306675.jpg | https://www.husqvarna.com/at/maehroboter/automower-aspire-r4/ |
+| husqvarna-automower-aspire-r6v | https://www.husqvarna.com/-/images/aprimo/husqvarna/robotic-mowers/photos/studio/c/co/co-897509.jpg | https://www.husqvarna.com/at/maehroboter/automower-aspire-r6v/ |
+| kress-rtkn-kr160e | https://www.kress.com/wp-content/uploads/onpage/op_image_825ec38742f384f6ea8257b3c9cdb40741e44c94.1980x.webp | https://www.kress.com/de-at/kress-rtk%e2%81%bf-600-m%c2%b2-maehroboter-kr160e/ |
+| kress-rtkn-kr171e | https://www.kress.com/wp-content/uploads/onpage/op_image_5cbcb3eeba11ebe1df9ac6b7670c728f0136b830.1980x.webp | https://www.kress.com/de-at/kress-rtk%e2%81%bf-1-500-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr171e/ |
+| kress-rtkn-kr172e | https://www.kress.com/wp-content/uploads/onpage/op_image_d82099ac5853b5f38b5315117a3dcde3067266c2.1980x.webp | https://www.kress.com/de-at/kress-rtk%E2%81%BF-maehroboter-fuer-2-000-m%C2%B2-kr172e/ |
+| kress-rtkn-kr174e | https://www.kress.com/wp-content/uploads/onpage/op_image_f744c4f88f416f74eeccb58398f1f7667b3515d0.1980x.webp | https://www.kress.com/de-at/kress-rtk%e2%81%bf-5-000-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr174e/ |
+| kress-rtkn-kr230e | https://www.kress.com/wp-content/uploads/onpage/op_image_f744c4f88f416f74eeccb58398f1f7667b3515d0.1980x.webp | https://www.kress.com/de-at/kress-rtk%e2%81%bf-8-000-m%c2%b2-rasenmaeherroboter-mit-oas-obstacle-avoidance-system-kr230e/ |
+| kress-rtkn-kr233e | https://www.kress.com/wp-content/uploads/onpage/op_image_9173c1ed8be84d4ab2fe9c18cbff9426c6e783cc.1980x.webp | https://www.kress.com/de-at/kress-rtk%e2%81%bf-12-000-m%c2%b2-rasenmaeherroboter-mit-oas-obstacle-avoidance-system-kr233e/ |
+| kress-rtkn-kr234e | https://www.kress.com/wp-content/uploads/onpage/op_image_aa1f766f53a8b6ef4779d4da6cfe05b23c17d393.1980x.webp | https://www.kress.com/de-at/kress-rtk%e2%81%bf-16-000-m%c2%b2-rasenmaeherroboter-mit-oas-obstacle-avoidance-system-kr234e/ |
+| kress-rtkn-kr236e | https://www.kress.com/wp-content/uploads/onpage/op_image_aa1f766f53a8b6ef4779d4da6cfe05b23c17d393.1980x.webp | https://www.kress.com/de-at/kress-rtk%e2%81%bf-24-000-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr236e/ |
+| segway-navimow-h210e | https://d2j6dbq0eux0bg.cloudfront.net/images/110824017/products/874578790/6367506776.jpg | https://toolking.at/products/segway-navimow-h210e-maehroboter |
+| segway-navimow-h215e | https://d2j6dbq0eux0bg.cloudfront.net/images/110824017/products/874578281/6367504376.jpg | https://toolking.at/products/segway-navimow-h215e-maehroboter |
+| segway-navimow-i210e-awd | https://d2j6dbq0eux0bg.cloudfront.net/images/110824017/products/874578280/6367506284.jpg | https://toolking.at/products/segway-navimow-i210e-awd-maehroboter |
+| segway-navimow-x315e | https://d2j6dbq0eux0bg.cloudfront.net/images/110824017/products/874581275/6367506294.jpg | https://toolking.at/products/segway-navimow-x315e-maehroboter |
+| segway-navimow-x420e-awd | https://d2j6dbq0eux0bg.cloudfront.net/images/110824017/products/874578792/6367504382.jpg | https://toolking.at/products/segway-navimow-x420e-awd-maehroboter |

@@ -2,9 +2,11 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AreaResult } from "@/lib/geo/area";
 import { formatEUR } from "@/lib/pricing/estimate";
+import { installationCents, installationNote } from "@/lib/pricing/installation";
 import type { TravelCostResult } from "@/lib/pricing/travel";
 import type { Product } from "@/lib/products/types";
 import { recommend, type Evaluation, type Recommendation } from "@/lib/recommend/engine";
+import { BRAND_LOGOS, PRODUCT_IMAGES } from "@/lib/products/images";
 import { slopeKey } from "./SlopePanel";
 import type { PlanState } from "./usePlanState";
 
@@ -17,6 +19,15 @@ const RISK = {
   yellow: { cls: "bg-yellow-400 text-anthracite", text: "Gelb" },
   red: { cls: "bg-red-600 text-white", text: "Rot" },
 };
+
+/** Ziel für die Anfahrt: Adresse, sonst Mittelpunkt von Grundstück oder Mähfläche (gerundet, damit sich der Schlüssel nicht ständig ändert) */
+export function travelTarget(state: PlanState): [number, number] | null {
+  if (state.address?.position) return state.address.position as [number, number];
+  const pts = (state.plan.parcels.length ? state.plan.parcels : state.plan.zones).flatMap((x) => x.polygon[0]);
+  if (!pts.length) return null;
+  const lon = pts.reduce((a, p) => a + p[0], 0) / pts.length, lat = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+  return [Math.round(lon * 1e5) / 1e5, Math.round(lat * 1e5) / 1e5];
+}
 
 export function recommendationInput(state: PlanState, areas: AreaResult) {
   const sl = state.slope?.forKey === slopeKey(state) ? state.slope : null;
@@ -51,13 +62,14 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
   }, []);
 
   // Anfahrt (Straßenentfernung × 2 × Kilometersatz), nur wenn Adresse bekannt
-  const pos = state.address?.position;
+  // Ziel: eingegebene Adresse, sonst Mitte des gewählten Grundstücks bzw. der Mähfläche
+  const pos = travelTarget(state);
   useEffect(() => {
     if (!pos || state.travel?.forPos === pos.join(",")) return;
     fetch(`/api/route?lon=${pos[0]}&lat=${pos[1]}`)
-      .then((r) => r.json())
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => set((s) => ({ ...s, travel: { forPos: pos.join(","), result: d.travel as TravelCostResult } })))
-      .catch(() => undefined);
+      .catch(() => set((s) => ({ ...s, travel: { forPos: pos.join(","), result: { status: "pending", reason: "routing_unavailable" } as TravelCostResult } })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pos?.join(",")]);
 
@@ -100,16 +112,18 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
       {rec.alternatives.length > 0 && (
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Alternativen</h3>
+          <div className="grid gap-3 md:grid-cols-2">
           {rec.alternatives.map((e) => (
             <Card key={e.product.id} e={e} label="Alternative" selected={selectedId === e.product.id} onChoose={choose} />
           ))}
+          </div>
         </section>
       )}
 
       {rec.restricted.length > 0 && (
         <details className="rounded-2xl border border-black/10 p-3 text-sm" open={!rec.primary}>
           <summary className="cursor-pointer font-semibold">Möglich mit Einschränkungen ({rec.restricted.length})</summary>
-          <div className="mt-2 space-y-2">
+          <div className="mt-2 grid gap-3 md:grid-cols-2">
             {rec.restricted.slice(0, 6).map((e) => (
               <Card key={e.product.id} e={e} label="Mit Einschränkung" selected={selectedId === e.product.id} onChoose={choose} />
             ))}
@@ -142,7 +156,9 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
             label="Anfahrt"
             value={
               !travel
-                ? "wird berechnet …"
+                ? pos
+                  ? "wird berechnet …"
+                  : "nach Adresse"
                 : travel.status === "calculated"
                   ? `${formatEUR(travel.amountCents)} (${fmt1.format(travel.totalKm)} km hin und zurück)`
                   : travel.status === "outside_area"
@@ -151,6 +167,18 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
             }
           />
         </dl>
+        {(() => {
+          const e = [rec.primary, ...rec.alternatives, ...rec.restricted].find((x) => x?.product.id === selectedId);
+          if (!e || e.product.priceCents == null) return null;
+          const t = travel?.status === "calculated" ? travel.amountCents : null;
+          const sum = e.product.priceCents + installationCents(e.product.installationCents) + (t ?? 0);
+          return (
+            <div className="mt-2 flex justify-between gap-3 border-t border-black/10 pt-2 text-base">
+              <span className="font-semibold">Summe{t == null ? " (ohne Anfahrt)" : ""}</span>
+              <span className="font-extrabold">{formatEUR(sum)}</span>
+            </div>
+          );
+        })()}
         <p className="mt-3 text-xs text-anthracite-light">
           Unverbindliche Kostenschätzung. Die technische Machbarkeit und das endgültige Angebot bestätigt LET&apos;S DOIT ROTH. Herstellerangaben laut offiziellen Herstellerseiten, noch nicht von ROTH geprüft.
         </p>
@@ -161,6 +189,7 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
 
 function priceText(rec: Recommendation, id: string | null, key: "priceCents" | "installationCents"): string {
   const e = [rec.primary, ...rec.alternatives, ...rec.restricted].find((x) => x?.product.id === id);
+  if (key === "installationCents") return e ? `${formatEUR(installationCents(e.product.installationCents))}${installationNote(e.product.installationCents) ? ` (${installationNote(e.product.installationCents)})` : ""}` : "nach Besichtigung";
   const v = e?.product[key];
   if (v == null) return key === "priceCents" ? "Angebot durch ROTH" : "nach Besichtigung";
   return formatEUR(v);
@@ -175,19 +204,63 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Produktfoto oder neutrales Symbol, wenn (noch) kein Bild vorliegt */
+export function ProductImage({ id, className = "" }: { id: string; className?: string }) {
+  const img = PRODUCT_IMAGES[id];
+  if (!img)
+    return (
+      <div className={`grid place-items-center rounded-xl bg-surface text-anthracite-light ${className}`} aria-hidden>
+        <svg viewBox="0 0 64 40" className="w-1/2 opacity-40" fill="currentColor">
+          <path d="M8 26c0-9 9-16 24-16s24 7 24 16v4H8z" />
+          <circle cx="16" cy="32" r="6" />
+          <circle cx="48" cy="32" r="6" />
+        </svg>
+      </div>
+    );
+  return (
+    <figure className={`relative overflow-hidden rounded-xl bg-white ${className}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={img.src} alt="" className="h-full w-full object-contain" loading="lazy" />
+      <figcaption className="absolute bottom-0 right-0 rounded-tl bg-white/80 px-1 text-[9px] text-anthracite-light">Bild: {img.credit}</figcaption>
+    </figure>
+  );
+}
+
+function Price({ cents, big }: { cents: number | null; big?: boolean }) {
+  if (cents == null) return <p className={`${big ? "text-base" : "text-sm"} font-semibold text-anthracite-light`}>Preis auf Anfrage</p>;
+  return (
+    <p className="leading-tight">
+      <span className={`${big ? "text-2xl" : "text-lg"} font-extrabold text-anthracite`}>{formatEUR(cents)}</span>
+      <span className="ml-1 text-[11px] text-anthracite-light">UVP inkl. MwSt.</span>
+    </p>
+  );
+}
+
 function Card({ e, label, selected, onChoose, big }: { e: Evaluation; label: string; selected: boolean; onChoose: (id: string) => void; big?: boolean }) {
   const p = e.product;
   const util = e.utilization != null ? Math.min(1, e.utilization) : null;
   return (
     <div className={`rounded-2xl border-2 bg-white p-3 text-sm ${selected ? "border-brand" : "border-black/10"}`}>
-      <div className="flex items-start justify-between gap-2">
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-accent-dark">{label}</p>
-          <p className={`${big ? "text-lg" : ""} font-bold`}>
-            {p.manufacturer} {p.model}
-          </p>
+      <div className={`flex gap-3 ${big ? "max-sm:flex-col" : ""}`}>
+        <ProductImage id={p.id} className={big ? "h-40 w-full shrink-0 sm:h-36 sm:w-44" : "h-20 w-24 shrink-0"} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-accent-dark">{label}</p>
+              {BRAND_LOGOS[p.manufacturer] && (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={BRAND_LOGOS[p.manufacturer]} alt={p.manufacturer} className="mt-1 h-4 w-auto" />
+              )}
+              <p className={`${big ? "text-lg" : ""} font-bold`}>
+                {p.manufacturer} {p.model}
+              </p>
+            </div>
+            <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${RISK[e.risk].cls}`}>{RISK[e.risk].text}</span>
+          </div>
+          <div className="mt-1">
+            <Price cents={p.priceCents} big={big} />
+          </div>
         </div>
-        <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-bold ${RISK[e.risk].cls}`}>{RISK[e.risk].text}</span>
       </div>
       <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-0.5 text-xs">
         <dt className="text-anthracite-light">Fläche laut Hersteller</dt>
@@ -201,12 +274,26 @@ function Card({ e, label, selected, onChoose, big }: { e: Evaluation; label: str
         <dd>{p.navigation.map((n) => NAV[n]).join(", ")}</dd>
         {big && (
           <>
-            <dt className="text-anthracite-light">Schnittbreite</dt>
-            <dd>{p.cutWidthCm != null ? `${fmt1.format(p.cutWidthCm)} cm` : "unbekannt"}</dd>
-            <dt className="text-anthracite-light">Schnitthöhe</dt>
-            <dd>{p.cutHeightMm ? `${p.cutHeightMm[0]}–${p.cutHeightMm[1]} mm` : "unbekannt"}</dd>
-            <dt className="text-anthracite-light">Lautstärke</dt>
-            <dd>{p.noiseDb != null ? `${p.noiseDb} dB` : "unbekannt"}</dd>
+            {p.cutWidthCm != null && (
+              <>
+                <dt className="text-anthracite-light">Schnittbreite</dt>
+                <dd>{fmt1.format(p.cutWidthCm)} cm</dd>
+              </>
+            )}
+            {p.cutHeightMm && (
+              <>
+                <dt className="text-anthracite-light">Schnitthöhe</dt>
+                <dd>
+                  {p.cutHeightMm[0]}–{p.cutHeightMm[1]} mm
+                </dd>
+              </>
+            )}
+            {p.noiseDb != null && (
+              <>
+                <dt className="text-anthracite-light">Lautstärke</dt>
+                <dd>{p.noiseDb} dB</dd>
+              </>
+            )}
           </>
         )}
       </dl>

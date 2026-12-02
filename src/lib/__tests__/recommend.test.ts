@@ -56,8 +56,8 @@ describe("Empfehlung", () => {
   });
 
   it("Reserve wächst mit Zonen und Hindernissen", () => {
-    expect(reservePercent({ zoneCount: 1, obstacleCount: 0 })).toBe(10);
-    expect(reservePercent({ zoneCount: 3, obstacleCount: 10 })).toBe(30);
+    expect(reservePercent({ zoneCount: 1, obstacleCount: 0 })).toBe(25);
+    expect(reservePercent({ zoneCount: 3, obstacleCount: 10 })).toBe(45);
   });
 
   it("Verkaufspriorität hebt technischen Ausschluss nie auf", () => {
@@ -119,5 +119,16 @@ describe("Empfehlung", () => {
   it("Herstellerwunsch wird berücksichtigt", () => {
     const r = recommend(PRODUCT_CATALOG, { ...base, netMowingM2: 1500, slopeP95: 20, slopeMax: 28, manufacturers: ["Kress"] });
     expect(r.primary?.product.manufacturer).toBe("Kress");
+  });
+});
+
+describe("Wünsche als Filter", () => {
+  it("mit Kabel: keine reinen kabellosen Modelle in Empfehlung und Alternativen", () => {
+    const r = recommend(PRODUCT_CATALOG, { netMowingM2: 400, zoneCount: 1, slopeP95: 10, slopeMax: 15, edgeSlopeP95: 10, obstacleCount: 2, treeCount: 0, manufacturers: [], wirePreference: "wire" });
+    for (const e of [r.primary!, ...r.alternatives, ...r.restricted]) expect(e.product.navigation).toContain("wire");
+  });
+  it("kabellos: keine Kabelmodelle", () => {
+    const r = recommend(PRODUCT_CATALOG, { netMowingM2: 400, zoneCount: 1, slopeP95: 10, slopeMax: 15, edgeSlopeP95: 10, obstacleCount: 2, treeCount: 0, manufacturers: [], wirePreference: "wireless" });
+    for (const e of [r.primary!, ...r.alternatives]) expect(e.product.navigation.some((n) => n !== "wire")).toBe(true);
   });
 });

@@ -20,6 +20,7 @@ import { bboxOf } from "@/lib/geo/suggestions";
 import { ZONE_COLORS } from "@/lib/geo/catalog";
 import { LocalProjection } from "@/lib/geo/projection";
 import RecommendationPanel from "./RecommendationPanel";
+import { BRAND_LOGOS } from "@/lib/products/images";
 import InquiryPanel from "./InquiryPanel";
 import { useDrawEditor } from "./useDrawEditor";
 import { MANUFACTURERS, usePlanState, type PlanState } from "./usePlanState";
@@ -224,7 +225,6 @@ export default function Planner() {
         : null;
   // Im Schritt „Analyse“ die Steigung automatisch zeigen
   useEffect(() => {
-    if (state.step === STEP_SLOPE) setShowSlope(true);
     const m = map.current;
     // Mähflächen im Schritt „Analyse“ nur leicht füllen, damit die Heatmap lesbar bleibt
     if (m && mapReady) m.setPaintProperty("plan-fill", "fill-opacity", state.step === STEP_SLOPE ? 0.08 : 0.4);
@@ -273,6 +273,11 @@ export default function Planner() {
         setShowSlope(true);
         await new Promise((r) => setTimeout(r, 300));
       }
+      // für das PDF immer im Querformat aufnehmen, unabhängig vom aktuellen Layout
+      const el = m.getContainer();
+      const prevStyle = el.getAttribute("style");
+      el.style.cssText += ";position:fixed;left:0;top:0;width:1200px;height:800px;z-index:-1;";
+      m.resize();
       const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
       m.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 40, maxZoom: 20, duration: 0 });
       const had = m.getLayer("slope") ? (m.getLayoutProperty("slope", "visibility") ?? "visible") : null;
@@ -292,6 +297,9 @@ export default function Planner() {
         url = null;
       }
       if (had) m.setLayoutProperty("slope", "visibility", had as "visible" | "none");
+      if (prevStyle == null) el.removeAttribute("style");
+      else el.setAttribute("style", prevStyle);
+      m.resize();
       return url;
     },
     [state.plan.zones],
@@ -366,8 +374,9 @@ export default function Planner() {
   }, [loaded, mapReady, state.step, state.paint]);
   // Malen: Handy-Panel einklappen, Karte auf das Grundstück
   useEffect(() => {
+    // Handy: nur beim Malen das Panel einklappen, sonst offen
+    setSheetOpen(state.step !== STEP_AREAS);
     if (state.step !== STEP_AREAS) return;
-    if (window.innerWidth < 768) setSheetOpen(false);
     const pts = state.plan.parcels.flatMap((p) => p.polygon[0]);
     if (pts.length && map.current) {
       const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
@@ -378,7 +387,6 @@ export default function Planner() {
 
   // Beim Zeichnen auf dem Handy die Karte freigeben; Esc bricht ab
   useEffect(() => {
-    if (window.innerWidth < 768) setSheetOpen(!editor.target);
     if (!editor.target) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && editor.cancelDrawing();
     window.addEventListener("keydown", onKey);
@@ -485,6 +493,7 @@ export default function Planner() {
   }
 
   const checking = false;
+  const productStage = state.step >= STEP_MANUFACTURER;
   const canNext =
     state.step === 0
       ? state.parcelsConfirmed || state.manualMode
@@ -493,7 +502,7 @@ export default function Planner() {
         : state.step === STEP_SLOPE
           ? true
           : state.step === STEP_MANUFACTURER
-            ? state.noPreference || state.manufacturers.length > 0
+            ? true
             : state.step === STEP_RECOMMEND
               ? true
               : false;
@@ -503,13 +512,13 @@ export default function Planner() {
 
   return (
     <div className="relative flex h-dvh flex-col md:flex-row">
-      {/* Karte */}
-      <div className="relative flex-1">
+      {/* Karte: ab „Hersteller“ tritt sie in den Hintergrund (Handy: schmaler Streifen oben, Desktop: schmale Spalte) */}
+      <div className={`relative ${productStage ? "max-md:h-[22dvh] max-md:flex-none md:w-[34%] md:flex-none" : "flex-1"}`}>
         {/* Wrapper nötig: maplibre-CSS setzt position:relative auf den Kartencontainer */}
         <div className="absolute inset-0">
           <div ref={mapEl} className="h-full w-full" aria-label="Karte" />
         </div>
-        <div className="absolute left-3 top-3 z-10 flex gap-2">
+        <div className={`absolute left-3 top-3 z-10 flex gap-2 ${productStage ? "hidden" : ""}`}>
           <div className="flex overflow-hidden rounded-xl bg-white shadow">
             {(["ortho", "street"] as const).map((b) => (
               <button key={b} onClick={() => setBase(b)} className={`px-3 py-2 text-sm font-medium ${base === b ? "bg-anthracite text-white" : ""}`}>
@@ -552,14 +561,17 @@ export default function Planner() {
             <PaintToolbar tool={paintTool} setTool={setPaintTool} size={paintSize} setSize={setPaintSize} areaM2={areas.netMowingM2} onNext={next} />
           </div>
         )}
-        {heatmap && state.step !== STEP_AREAS && (
-          <div className="absolute bottom-10 left-3 z-10 rounded-xl bg-white p-2 text-xs shadow">
-            <label className="flex items-center gap-2 font-medium">
-              <input type="checkbox" checked={showSlope} onChange={(e) => setShowSlope(e.target.checked)} className="accent-brand" />
-              Steigung anzeigen
-            </label>
+        {heatmap && state.step !== STEP_AREAS && !productStage && (
+          <div className={`absolute left-3 z-10 text-xs ${state.step === STEP_SLOPE ? "max-md:top-16 md:bottom-10" : "bottom-10"}`}>
+            <button
+              onClick={() => setShowSlope((v) => !v)}
+              aria-pressed={showSlope}
+              className={`rounded-xl px-3 py-2 text-sm font-semibold shadow ${showSlope ? "bg-brand text-white" : "bg-white"}`}
+            >
+              {showSlope ? "Steigung ausblenden" : "Steigung anzeigen"}
+            </button>
             {showSlope && (
-              <ul className="mt-1 space-y-0.5">
+              <ul className="mt-1 space-y-0.5 rounded-xl bg-white p-2 shadow">
                 {SLOPE_CLASSES.map((c) => (
                   <li key={c.key} className="flex items-center gap-1.5">
                     <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c.color }} />
@@ -570,22 +582,47 @@ export default function Planner() {
             )}
           </div>
         )}
+        {state.step === STEP_AREAS && paintBusy && (
+          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" role="status" aria-live="polite">
+            <div className="absolute inset-0 bg-brand/10" />
+            <div className="scan-line absolute inset-x-0 h-24 bg-gradient-to-b from-transparent via-lawn/50 to-transparent" />
+            <div className="absolute left-1/2 top-1/3 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-white/95 px-5 py-3 text-sm font-semibold shadow-lg">
+              <span className="inline-block h-5 w-5 animate-spin rounded-full border-[3px] border-lawn border-t-transparent" />
+              Luftbild wird ausgewertet und vorgezeichnet …
+            </div>
+          </div>
+        )}
         {parcelStatus === "loading" && <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm shadow">Grundstück wird geladen …</div>}
         {toast && <div className="absolute left-1/2 top-14 z-10 -translate-x-1/2 rounded-full bg-anthracite px-4 py-2 text-sm text-white shadow">{toast}</div>}
       </div>
 
       {/* Panel: Desktop seitlich, mobil als Bottom Sheet */}
       <aside
-        className={`z-20 flex flex-col bg-white shadow-[0_-8px_30px_rgba(0,0,0,0.12)] max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:rounded-t-3xl max-md:transition-[max-height] md:w-[400px] md:shadow-xl ${
-          sheetOpen ? "max-md:max-h-[70dvh]" : "max-md:max-h-[88px]"
+        className={`z-20 flex min-h-0 flex-col bg-white md:shadow-xl ${
+          productStage
+            ? "max-md:-mt-4 max-md:flex-1 max-md:rounded-t-3xl md:flex-1"
+            : `shadow-[0_-8px_30px_rgba(0,0,0,0.12)] max-md:absolute max-md:inset-x-0 max-md:bottom-0 max-md:rounded-t-3xl max-md:transition-[max-height] md:w-[400px] ${sheetOpen ? "max-md:max-h-[55dvh]" : "max-md:max-h-[92px]"}`
         }`}
       >
-        <button className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-black/20 md:hidden" aria-label="Bereich ein- oder ausklappen" onClick={() => setSheetOpen((o) => !o)} />
-        <Link href="/" className="hidden px-5 pt-4 md:block" aria-label="Zur Startseite">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo" alt="ROTH powered by LET'S DOIT" className="h-10 w-auto" />
-        </Link>
-        <nav aria-label="Fortschritt" className="border-b border-black/5 px-5 pb-3 pt-3">
+        {!productStage && <button className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-black/20 md:hidden" aria-label="Bereich ein- oder ausklappen" onClick={() => setSheetOpen((o) => !o)} />}
+        <div className={`flex items-center justify-between gap-3 px-5 pt-2 md:pt-4 ${productStage ? "mx-auto w-full max-w-3xl max-md:pt-4" : ""}`}>
+          <Link href="/" className="hidden md:block" aria-label="Zur Startseite">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/brand/logo" alt="ROTH powered by LET'S DOIT" className="h-10 w-auto" />
+          </Link>
+          <p className="text-xs text-anthracite-light md:hidden">
+            Schritt {state.step + 1} von {STEPS.length}: <strong className="text-anthracite">{STEPS[state.step]}</strong>
+          </p>
+          <button
+            onClick={() => {
+              if (window.confirm("Planung wirklich zurücksetzen? Alles Gezeichnete wird gelöscht.")) reset();
+            }}
+            className="shrink-0 rounded-xl bg-accent px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:brightness-110 md:text-sm"
+          >
+            ↺ Neu planen
+          </button>
+        </div>
+        <nav aria-label="Fortschritt" className={`border-b border-black/5 px-5 pb-3 pt-2 ${productStage ? "mx-auto w-full max-w-3xl" : ""}`}>
           <ol className="flex gap-1">
             {STEPS.map((s, i) => (
               <li key={s} className="flex-1">
@@ -594,12 +631,10 @@ export default function Planner() {
               </li>
             ))}
           </ol>
-          <p className="mt-1 text-xs text-anthracite-light md:hidden">
-            Schritt {state.step + 1} von {STEPS.length}: {STEPS[state.step]}
-          </p>
         </nav>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className={`flex-1 overflow-y-auto px-5 py-4 ${productStage ? "md:px-10" : ""}`}>
+          <div className={productStage ? "mx-auto max-w-3xl" : ""}>
           {state.step === 0 && (
             <div className="space-y-4">
               <h2 className="text-xl font-bold">Wo liegt Ihr Garten?</h2>
@@ -680,16 +715,25 @@ export default function Planner() {
                         }))
                       }
                       aria-pressed={on}
-                      className={`rounded-2xl border-2 p-4 font-semibold ${on ? "border-brand bg-brand/5" : "border-black/10"}`}
+                      className={`flex h-24 flex-col items-center justify-center gap-2 rounded-2xl border-2 bg-white p-3 text-xs font-semibold ${on ? "border-brand bg-brand/5" : "border-black/10"}`}
                     >
-                      {mf}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={BRAND_LOGOS[mf]} alt="" className="h-8 max-w-[80%] object-contain" />
+                      <span className={on ? "text-brand" : "text-anthracite-light"}>{mf}</span>
                     </button>
                   );
                 })}
               </div>
               <div className="pt-2">
                 <h3 className="font-semibold">Begrenzungskabel oder kabellos?</h3>
-                <p className="mt-1 text-sm text-anthracite-light">Kabellose Modelle navigieren per Satellit oder Kamera, es muss nichts verlegt werden.</p>
+                <ul className="mt-2 space-y-1.5 text-sm text-anthracite-light">
+                  <li>
+                    <strong className="text-anthracite">Mit Kabel:</strong> Ein dünner Begrenzungsdraht wird bei der Installation am Rand der Mähfläche und um Beete knapp unter der Grasnarbe verlegt. Bewährt, unabhängig von Satellitenempfang und meist günstiger. Spätere Änderungen der Fläche bedeuten aber, das Kabel neu zu verlegen.
+                  </li>
+                  <li>
+                    <strong className="text-anthracite">Kabellos:</strong> Die Modelle navigieren per Satellit (RTK) oder Kamera, es muss nichts verlegt werden. Die Mähfläche wird in der App festgelegt und lässt sich jederzeit ändern. Unter dichten Bäumen kann der Satellitenempfang eingeschränkt sein.
+                  </li>
+                </ul>
                 <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Begrenzungskabel">
                   {(
                     [
@@ -722,25 +766,23 @@ export default function Planner() {
           {state.step === STEP_RECOMMEND && <RecommendationPanel state={state} areas={areas} set={set} />}
 
           {state.step === STEP_RECOMMEND + 1 && <InquiryPanel state={state} areas={areas} captureMap={captureMap} />}
+          </div>
         </div>
 
-        <div className="flex items-center gap-3 border-t border-black/5 px-5 py-3">
+        <div className={`flex items-center gap-3 border-t border-black/5 px-5 py-3 ${productStage ? "mx-auto w-full max-w-3xl" : ""}`}>
           {state.step > 0 && (
             <button onClick={back} className="rounded-xl px-4 py-3 font-medium">
               Zurück
             </button>
           )}
-          <button
+          {state.step < STEPS.length - 1 && <button
             disabled={!canNext}
             onClick={next}
             className="ml-auto rounded-xl bg-brand px-6 py-3 font-bold text-white disabled:bg-black/15 disabled:text-black/40"
           >
             {checking ? "Weiter zum Anpassen" : "Weiter"}
-          </button>
+          </button>}
         </div>
-        <button onClick={reset} className="pb-3 text-xs text-anthracite-light underline">
-          Planung zurücksetzen
-        </button>
       </aside>
     </div>
   );

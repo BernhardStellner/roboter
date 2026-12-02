@@ -6,6 +6,8 @@ import type { AreaResult } from "@/lib/geo/area";
 import { obstacleMeta } from "@/lib/geo/catalog";
 import { buildInquiryPdf, inquiryNumber, type InquiryPdfData } from "@/lib/pdf/inquiry-pdf";
 import { formatEUR } from "@/lib/pricing/estimate";
+import { installationCents, installationNote } from "@/lib/pricing/installation";
+import { BRAND_LOGOS, PRODUCT_IMAGES } from "@/lib/products/images";
 import type { Product } from "@/lib/products/types";
 import { recommend } from "@/lib/recommend/engine";
 import { recommendationInput } from "./RecommendationPanel";
@@ -68,12 +70,16 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
     const travel = state.travel?.result;
     const estimate: { label: string; value: string }[] = [
       { label: "Mähroboter (UVP)", value: p?.priceCents != null ? formatEUR(p.priceCents) : "Angebot durch ROTH" },
-      { label: "Installation", value: p?.installationCents != null ? formatEUR(p.installationCents) : "nach Besichtigung" },
+      { label: "Installation", value: p ? `${formatEUR(installationCents(p.installationCents))}${installationNote(p.installationCents) ? ` (${installationNote(p.installationCents)})` : ""}` : "nach Besichtigung" },
       {
         label: "Anfahrt",
         value: !travel ? "wird kalkuliert" : travel.status === "calculated" ? `${formatEUR(travel.amountCents)} (${fmt1.format(travel.totalKm)} km hin und zurück)` : travel.status === "outside_area" ? "individuell" : "wird kalkuliert",
       },
     ];
+    if (p?.priceCents != null) {
+      const t = travel?.status === "calculated" ? travel.amountCents : null;
+      estimate.push({ label: t == null ? "Summe (ohne Anfahrt)" : "Summe", value: formatEUR(p.priceCents + installationCents(p.installationCents) + (t ?? 0)) });
+    }
     const wishes = [
       state.noPreference || !state.manufacturers.length ? "keine Herstellerpräferenz" : `Hersteller: ${state.manufacturers.join(", ")}`,
       state.wirePreference === "wire" ? "mit Begrenzungskabel" : state.wirePreference === "wireless" ? "kabellos" : "Kabel oder kabellos egal",
@@ -123,6 +129,14 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
       images: { plan, slope: slopeImg, logo },
       company: { brand: COMPANY.brand, legalName: COMPANY.legalName, street: COMPANY.street, city: `${COMPANY.postcode} ${COMPANY.city}`, email: COMPANY.email, website: COMPANY.website },
     };
+    if (p) {
+      const pi = PRODUCT_IMAGES[p.id];
+      data.images.product = pi ? await toDataUrl(pi.src, "image/jpeg") : null;
+      data.productCredit = pi?.credit;
+      const bl = BRAND_LOGOS[p.manufacturer as keyof typeof BRAND_LOGOS];
+      data.images.brand = bl ? await toDataUrl(bl, "image/png", 400) : null;
+      data.priceCents = p.priceCents;
+    }
     const pdf = await buildInquiryPdf(data);
 
     setStatus({ kind: "working", text: "Anfrage wird gesendet …" });
@@ -257,7 +271,7 @@ function download(blob: Blob, number: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-async function toDataUrl(url: string): Promise<string | null> {
+async function toDataUrl(url: string, type: "image/png" | "image/jpeg" = "image/png", minWidth = 0): Promise<string | null> {
   try {
     const blob = await fetch(url).then((r) => (r.ok ? r.blob() : Promise.reject()));
     // als PNG über ein Canvas normalisieren (Logo kann SVG/WebP sein)
@@ -268,10 +282,17 @@ async function toDataUrl(url: string): Promise<string | null> {
       i.src = URL.createObjectURL(blob);
     });
     const c = document.createElement("canvas");
-    c.width = img.naturalWidth || 600;
-    c.height = img.naturalHeight || 376;
-    c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
-    return c.toDataURL("image/png");
+    const nw = img.naturalWidth || 600, nh = img.naturalHeight || 376;
+    const k = minWidth && nw < minWidth ? minWidth / nw : 1;
+    c.width = Math.round(nw * k);
+    c.height = Math.round(nh * k);
+    const ctx = c.getContext("2d")!;
+    if (type === "image/jpeg") {
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, c.width, c.height);
+    }
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL(type, 0.88);
   } catch {
     return null;
   }
