@@ -61,6 +61,14 @@ export interface Product {
   salesMode: "normal" | "preferred" | "clearance" | "do_not_recommend" | "unavailable";
   /** Bruttopreis in Cent, null = Preis auf Anfrage */
   priceCents: number | null;
-  /** Installation brutto in Cent, null = nach Besichtigung */
+  /** Installation brutto in Cent, null = Standardpauschale aus den Einstellungen */
   installationCents: number | null;
+  /** Flächenleistung in m² pro Stunde inkl. Ladepausen (für die theoretische Mähzeit), null = unbekannt */
+  areaPerHourM2?: number | null;
+  /** woraus die Flächenleistung abgeleitet ist */
+  areaPerHourBasis?: string | null;
+  /** Produktfoto (vom Server gesetzt: Upload im Admin oder Herstellerfoto) */
+  image?: { src: string; credit: string | null } | null;
+  /** im Admin angelegtes Produkt (nicht aus den Startdaten) */
+  custom?: boolean;
 }

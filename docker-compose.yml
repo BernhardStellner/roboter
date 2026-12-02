@@ -1,0 +1,29 @@
+# Betrieb auf dem World4you vServer: App + Caddy (HTTPS mit Let's Encrypt).
+# Anleitung: docs/DEPLOY.md
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - roth-data:/data
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2.8-alpine
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+volumes:
+  roth-data:
+  caddy-data:
+  caddy-config:

@@ -1,7 +1,9 @@
+export const runtime = "nodejs";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { providers } from "@/lib/providers/registry";
-import { calculateTravelCost, DEFAULT_TRAVEL_CONFIG } from "@/lib/pricing/travel";
+import { getSettings } from "@/lib/admin/store";
+import { calculateTravelCost } from "@/lib/pricing/travel";
 import { COMPANY } from "@/lib/config/company";
 import { limited, NO_STORE } from "@/lib/server/api";
 import { ProviderUnavailableError } from "@/lib/providers/types";
@@ -14,8 +16,7 @@ export async function GET(req: Request) {
   if (lim) return lim;
   const parsed = Q.safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-  // TODO Phase 4: Konfiguration aus pricing_rules laden statt Default
-  const cfg = DEFAULT_TRAVEL_CONFIG;
+  const cfg = (await getSettings()).travel;
   try {
     const r = await providers.routing().route(COMPANY.origin, [parsed.data.lon, parsed.data.lat]);
     return NextResponse.json({ route: r.data, attribution: r.attribution, travel: calculateTravelCost(r.data.distanceM, cfg) }, { headers: NO_STORE });

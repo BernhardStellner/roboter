@@ -51,7 +51,7 @@ function p({ uvp = null, active = true, ...s }: Spec): Product {
 const W: Navigation[] = ["wire"];
 const RTK: Navigation[] = ["rtk"];
 
-export const PRODUCT_CATALOG: Product[] = [
+const CATALOG_BASE: Product[] = [
   // ---------------- Husqvarna (AT-Sortiment) ----------------
   p({
     manufacturer: "Husqvarna", model: "Automower 430V NERA", articleNumber: "970 82 01-30", navigation: ["vision", "rtk"], uvp: 4499,
@@ -61,7 +61,7 @@ export const PRODUCT_CATALOG: Product[] = [
   }),
   p({
     manufacturer: "Husqvarna", model: "Automower 450V NERA", articleNumber: "970 82 02-30", navigation: ["vision", "rtk"], uvp: 5799,
-    maxAreaM2: 7500, maxSlopePercent: 50, cutWidthCm: 24, cutHeightMm: [20, 60], obstacleDetection: "camera",
+    maxAreaM2: 7500, maxSlopePercent: 50, maxEdgeSlopePercent: 25, cutWidthCm: 24, cutHeightMm: [20, 60], obstacleDetection: "camera",
     sources: [HQ_AT("automower-450v-nera"), HQ_GUIDE],
   }),
   p({
@@ -84,7 +84,7 @@ export const PRODUCT_CATALOG: Product[] = [
   }),
   p({
     manufacturer: "Husqvarna", model: "Automower 305E NERA", navigation: ["rtk", "wire"],
-    maxAreaM2: 900, maxSlopePercent: 30, cutWidthCm: 22, cutHeightMm: [20, 55], obstacleDetection: "none",
+    maxAreaM2: 900, maxSlopePercent: 30, maxEdgeSlopePercent: 20, cutWidthCm: 22, cutHeightMm: [20, 55], obstacleDetection: "none",
     sources: [HQ_AT("automower-305e-nera"), HQ_GUIDE], notes: ["UVP AT noch nicht erfasst"],
   }),
   p({
@@ -94,22 +94,22 @@ export const PRODUCT_CATALOG: Product[] = [
   }),
   p({
     manufacturer: "Husqvarna", model: "Automower 315 Mark II", navigation: W, uvp: 1349,
-    maxAreaM2: 1500, maxSlopePercent: 40, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "none",
+    maxAreaM2: 1500, maxSlopePercent: 40, maxEdgeSlopePercent: 15, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "none",
     sources: [HQ_AT("automower-315-mark-ii"), HQ_GUIDE], notes: ["Set mit Installations-Kit ab € 2.049"],
   }),
   p({
     manufacturer: "Husqvarna", model: "Automower 305", articleNumber: "967 97 40-12", navigation: W, uvp: 1049,
-    maxAreaM2: 600, maxSlopePercent: 40, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "none",
+    maxAreaM2: 600, maxSlopePercent: 40, maxEdgeSlopePercent: 15, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "none",
     sources: [HQ_AT("automower-305"), HQ_GUIDE],
   }),
   p({
     manufacturer: "Husqvarna", model: "Automower Aspire R6V", navigation: ["vision"],
-    maxAreaM2: 600, maxSlopePercent: 40, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "camera",
+    maxAreaM2: 600, maxSlopePercent: 40, maxEdgeSlopePercent: 15, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "camera",
     sources: [HQ_AT("automower-aspire-r6v"), HQ_GUIDE], notes: ["UVP AT noch nicht erfasst"],
   }),
   p({
     manufacturer: "Husqvarna", model: "Automower Aspire R4", navigation: W, uvp: 899,
-    maxAreaM2: 400, maxSlopePercent: 25, cutWidthCm: 16, cutHeightMm: [20, 45], obstacleDetection: "none",
+    maxAreaM2: 400, maxSlopePercent: 25, maxEdgeSlopePercent: 10, cutWidthCm: 16, cutHeightMm: [20, 45], obstacleDetection: "none",
     sources: [HQ_AT("automower-aspire-r4"), HQ_GUIDE],
   }),
 
@@ -128,15 +128,15 @@ export const PRODUCT_CATALOG: Product[] = [
   }),
   p({
     manufacturer: "Segway Navimow", model: "H215E", articleNumber: "AA.12.05.03.0001", navigation: ["rtk", "vision"], uvp: 2249,
-    maxAreaM2: 1500, maxSlopePercent: null, obstacleDetection: "camera", needsReferenceStation: false,
+    maxAreaM2: 1500, maxSlopePercent: 45, obstacleDetection: "camera", needsReferenceStation: false,
     sources: [TK("segway-navimow-h215e-maehroboter")],
-    notes: [NAVIMOW_NOTE, "LiDAR + RTK + Kamera, ohne Antenne", "Steigung nicht angegeben"],
+    notes: [NAVIMOW_NOTE, "LiDAR + RTK + Kamera, ohne Antenne", "Steigung laut toolking.at"],
   }),
   p({
     manufacturer: "Segway Navimow", model: "H210E", articleNumber: "AA.12.05.01.0001", navigation: ["rtk", "vision"], uvp: 1949,
-    maxAreaM2: 1000, maxSlopePercent: null, obstacleDetection: "camera", needsReferenceStation: false,
+    maxAreaM2: 1000, maxSlopePercent: 45, obstacleDetection: "camera", needsReferenceStation: false,
     sources: [TK("segway-navimow-h210e-maehroboter")],
-    notes: [NAVIMOW_NOTE, "LiDAR + RTK + Kamera, ohne Antenne", "Steigung nicht angegeben"],
+    notes: [NAVIMOW_NOTE, "LiDAR + RTK + Kamera, ohne Antenne", "Steigung laut toolking.at"],
   }),
   p({
     manufacturer: "Segway Navimow", model: "i210E AWD", articleNumber: "AA.12.07.03.0001", navigation: ["rtk", "vision"], uvp: 1199,
@@ -148,13 +148,13 @@ export const PRODUCT_CATALOG: Product[] = [
   // ---------------- Kress (AT-Sortiment, RTKn) ----------------
   p({
     manufacturer: "Kress", model: "RTKn KR160E", navigation: RTK, uvp: 799,
-    maxAreaM2: 600, maxSlopePercent: null,
+    maxAreaM2: 600, maxSlopePercent: 40,
     sources: [KR_AT("kress-rtk%e2%81%bf-600-m%c2%b2-maehroboter-kr160e")], notes: [KRESS_NOTE, "Technische Daten noch nicht erfasst"],
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR171E", navigation: RTK, uvp: 1699, obstacleDetection: "camera",
-    maxAreaM2: 1500, maxSlopePercent: null,
-    sources: [KR_SEASON], notes: [KRESS_NOTE, "Technische Daten noch nicht erfasst"],
+    maxAreaM2: 1500, maxSlopePercent: 40,
+    sources: [KR_SEASON, KR_AT("kress-rtk%e2%81%bf-1-500-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr171e")], notes: [KRESS_NOTE],
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR172E", navigation: RTK, uvp: 1699,
@@ -164,7 +164,7 @@ export const PRODUCT_CATALOG: Product[] = [
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR174E", navigation: RTK, uvp: 2999, obstacleDetection: "camera",
-    maxAreaM2: 5000, maxSlopePercent: null,
+    maxAreaM2: 5000, maxSlopePercent: 40,
     sources: [KR_AT("kress-rtk%e2%81%bf-5-000-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr174e")], notes: [KRESS_NOTE, "Technische Daten noch nicht erfasst"],
   }),
   p({
@@ -179,8 +179,8 @@ export const PRODUCT_CATALOG: Product[] = [
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR234E", navigation: RTK, uvp: 7499, obstacleDetection: "camera",
-    maxAreaM2: 16000, maxSlopePercent: null,
-    sources: [KR_SEASON], notes: [KRESS_NOTE, "Technische Daten noch nicht erfasst"],
+    maxAreaM2: 16000, maxSlopePercent: 40,
+    sources: [KR_SEASON, KR_AT("kress-rtk%e2%81%bf-16-000-m%c2%b2-rasenmaeherroboter-mit-oas-obstacle-avoidance-system-kr234e")], notes: [KRESS_NOTE],
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR236E", navigation: RTK, uvp: 9999,
@@ -235,7 +235,38 @@ export const PRODUCT_CATALOG: Product[] = [
   }),
   p({
     manufacturer: "Gardena", model: "SILENO minimo 250 m²", navigation: W,
-    maxAreaM2: 250, maxSlopePercent: null,
-    sources: [GA_AT("maehroboter-sileno-minimo-250-m/970462803.html")], notes: ["UVP und technische Daten AT noch nicht erfasst"],
+    maxAreaM2: 250, maxSlopePercent: 25,
+    sources: [GA_AT("maehroboter-sileno-minimo-250-m/970462803.html")], notes: ["Steigung laut Gardena-Seitenbeschreibung", "UVP AT noch nicht erfasst"],
   }),
 ];
+
+/**
+ * Flächenleistung für die theoretische Mähzeit (abgerufen 02.12.2026, AT-Herstellerseiten).
+ * Kein Hersteller nennt sie einheitlich, daher aus den Herstellerangaben abgeleitet:
+ *  - Husqvarna: „Maximale Flächenkapazität“ ÷ „Maximale aktive Zeit“ pro Tag (inkl. Laden)
+ *  - Kress: „Flächenleistung in 48h“ bzw. „Empfohlene Fläche (Schnitt alle 48h)“ ÷ 48 h
+ * Segway Navimow und Gardena geben keine Grundlage an → leer, im Admin eintragbar.
+ */
+const HQ = (area: number, h: number) => ({ areaPerHourM2: Math.round(area / h), areaPerHourBasis: `Husqvarna: ${area.toLocaleString("de-AT")} m² bei max. ${h} h aktiver Zeit pro Tag` });
+const KR = (area: number) => ({ areaPerHourM2: Math.round(area / 48), areaPerHourBasis: `Kress: ${area.toLocaleString("de-AT")} m² in 48 h` });
+const AREA_RATE: Record<string, { areaPerHourM2: number; areaPerHourBasis: string }> = {
+  "husqvarna-automower-430v-nera": HQ(4800, 24),
+  "husqvarna-automower-450v-nera": HQ(7500, 24),
+  "husqvarna-automower-320-nera": HQ(3300, 24),
+  "husqvarna-automower-435x-awd-nera-mit-epos": HQ(5000, 24),
+  "husqvarna-automower-310e-nera": HQ(1500, 24),
+  "husqvarna-automower-305e-nera": HQ(900, 15),
+  "husqvarna-automower-315-mark-ii": HQ(1500, 24),
+  "husqvarna-automower-305": HQ(600, 10),
+  "husqvarna-automower-aspire-r6v": HQ(600, 13),
+  "husqvarna-automower-aspire-r4": HQ(400, 9),
+  "kress-rtkn-kr172e": KR(2000),
+  "kress-rtkn-kr174e": KR(5000),
+  "kress-rtkn-kr230e": KR(8000),
+  "kress-rtkn-kr236e": KR(24000),
+};
+
+export const PRODUCT_CATALOG: Product[] = CATALOG_BASE.map((p) => {
+  const r = AREA_RATE[p.id];
+  return { ...p, areaPerHourM2: r?.areaPerHourM2 ?? null, areaPerHourBasis: r?.areaPerHourBasis ?? null };
+});

@@ -60,10 +60,18 @@ Siehe [.env.example](.env.example). Wichtig: Variablen ohne `NEXT_PUBLIC_` bleib
 | `NEXT_PUBLIC_SITE_URL` | Phase 1 | Canonical, Sitemap |
 | `BEV_KATASTER_WMS_URL`, `BEV_ALS_BASE_URL`, `BEV_ALS_STICHTAG` | Phase 1 (Defaults vorhanden) | Geodaten BEV |
 | `ROUTING_BASE_URL`, `GEOCODING_BASE_URL` | Phase 1 (Demo-Defaults) | Für Produktion eigene Instanzen |
-| `DATABASE_URL` | Phase 3 | Stammdaten-Datenbank |
-| `BRAND_DIR` | optional | Ordner für ein hochgeladenes Logo |
+| `DATA_DIR` | Produktion | Ordner (Docker-Volume) für Admin-Daten: Produktpflege, Preisregeln, Fotos, Logo |
 | `SMTP_*`, `MAIL_FROM`, `MAIL_NOTIFY_TO` | Phase 5 | Anfrage-Mail mit PDF |
-| `APP_SECRET` | Phase 5 | Sitzungs-Cookies im Admin |
+| `ADMIN_PASSWORD_HASH`, `ADMIN_SECRET` | Admin | Zugang zu `/admin`, erzeugen mit `node scripts/hash-password.mjs "Passwort"` |
+
+## Admin-Bereich (`/admin`)
+
+- Anmeldung mit einem Passwort (scrypt-Hash, signiertes Sitzungs-Cookie, 8 Stunden, max. 5 Versuche je 5 Minuten).
+- **Produkte:** UVP, Installationspreis, Artikelnummer, aktiv, Verkaufsmodus, Priorität, Mähleistung (m²/h), Foto-Upload; eigene Modelle anlegen.
+- **Preisregeln:** Installation (Minuten × Minutenpreis, Standard 150 × 1,50 €), Anfahrt (Kilometersatz, Mindestbetrag, Einsatzgebiet, Rundung, Aktion), Reserve (mind. 25 %).
+- **Import / Export:** Preisliste als CSV für Excel herunterladen, geändert hochladen, Änderungen vor dem Übernehmen prüfen.
+- **Logo** austauschen.
+- Gespeichert wird als JSON und Bilddateien in `DATA_DIR`. Keine Datenbank, keine Kundendaten. Auf Vercel-Vorschauen ist das Dateisystem schreibgeschützt, dort lässt sich der Admin nur ansehen.
 
 ## Voraussichtliche externe Betriebskosten
 

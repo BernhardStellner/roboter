@@ -1,12 +1,14 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import type { AreaResult } from "@/lib/geo/area";
 import { formatEUR } from "@/lib/pricing/estimate";
 import { installationCents, installationNote } from "@/lib/pricing/installation";
 import type { TravelCostResult } from "@/lib/pricing/travel";
 import type { Product } from "@/lib/products/types";
 import { recommend, type Evaluation, type Recommendation } from "@/lib/recommend/engine";
-import { BRAND_LOGOS, PRODUCT_IMAGES } from "@/lib/products/images";
+import { BRAND_LOGOS } from "@/lib/products/images";
+import { useCatalog } from "./useCatalog";
+import { formatMowTime, mowHours } from "@/lib/recommend/mowtime";
 import { slopeKey } from "./SlopePanel";
 import type { PlanState } from "./usePlanState";
 
@@ -52,14 +54,8 @@ type Props = {
 };
 
 export default function RecommendationPanel({ state, areas, set }: Props) {
-  const [products, setProducts] = useState<Product[] | null>(null);
-  const [error, setError] = useState(false);
-  useEffect(() => {
-    fetch("/api/products")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => setProducts(d.products))
-      .catch(() => setError(true));
-  }, []);
+  const { products, rules } = useCatalog();
+  const error = products != null && products.length === 0;
 
   // Anfahrt (Straßenentfernung × 2 × Kilometersatz), nur wenn Adresse bekannt
   // Ziel: eingegebene Adresse, sonst Mitte des gewählten Grundstücks bzw. der Mähfläche
@@ -74,7 +70,7 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
   }, [pos?.join(",")]);
 
   const input = recommendationInput(state, areas);
-  const rec: Recommendation | null = useMemo(() => (products ? recommend(products, input) : null), [products, JSON.stringify(input)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rec: Recommendation | null = useMemo(() => (products ? recommend(products, input, rules) : null), [products, rules, JSON.stringify(input)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auswahl: Standard = Empfehlung
   const selectedId = state.selectedProductId && rec && [rec.primary, ...rec.alternatives, ...rec.restricted].some((e) => e?.product.id === state.selectedProductId) ? state.selectedProductId : (rec?.primary?.product.id ?? null);
@@ -107,14 +103,14 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
         <p className="rounded-2xl bg-yellow-50 p-3 text-sm">Mit Ihren Wünschen (Hersteller bzw. Kabel/kabellos) passt kein Modell ohne Einschränkung. Wir zeigen daher das technisch beste Modell.</p>
       )}
 
-      {rec.primary && <Card e={rec.primary} label="Empfehlung" selected={selectedId === rec.primary.product.id} onChoose={choose} big />}
+      {rec.primary && <Card e={rec.primary} label="Empfehlung" selected={selectedId === rec.primary.product.id} onChoose={choose} big areaM2={input.netMowingM2} />}
 
       {rec.alternatives.length > 0 && (
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Alternativen</h3>
           <div className="grid gap-3 md:grid-cols-2">
           {rec.alternatives.map((e) => (
-            <Card key={e.product.id} e={e} label="Alternative" selected={selectedId === e.product.id} onChoose={choose} />
+            <Card key={e.product.id} e={e} label="Alternative" selected={selectedId === e.product.id} onChoose={choose} areaM2={input.netMowingM2} />
           ))}
           </div>
         </section>
@@ -125,7 +121,7 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
           <summary className="cursor-pointer font-semibold">Möglich mit Einschränkungen ({rec.restricted.length})</summary>
           <div className="mt-2 grid gap-3 md:grid-cols-2">
             {rec.restricted.slice(0, 6).map((e) => (
-              <Card key={e.product.id} e={e} label="Mit Einschränkung" selected={selectedId === e.product.id} onChoose={choose} />
+              <Card key={e.product.id} e={e} label="Mit Einschränkung" selected={selectedId === e.product.id} onChoose={choose} areaM2={input.netMowingM2} />
             ))}
           </div>
         </details>
@@ -205,8 +201,8 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 /** Produktfoto oder neutrales Symbol, wenn (noch) kein Bild vorliegt */
-export function ProductImage({ id, className = "" }: { id: string; className?: string }) {
-  const img = PRODUCT_IMAGES[id];
+export function ProductImage({ image, className = "" }: { image?: Product["image"]; className?: string }) {
+  const img = image;
   if (!img)
     return (
       <div className={`grid place-items-center rounded-xl bg-surface text-anthracite-light ${className}`} aria-hidden>
@@ -221,7 +217,7 @@ export function ProductImage({ id, className = "" }: { id: string; className?: s
     <figure className={`relative overflow-hidden rounded-xl bg-white ${className}`}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={img.src} alt="" className="h-full w-full object-contain" loading="lazy" />
-      <figcaption className="absolute bottom-0 right-0 rounded-tl bg-white/80 px-1 text-[9px] text-anthracite-light">Bild: {img.credit}</figcaption>
+      {img.credit && <figcaption className="absolute bottom-0 right-0 rounded-tl bg-white/80 px-1 text-[9px] text-anthracite-light">Bild: {img.credit}</figcaption>}
     </figure>
   );
 }
@@ -236,13 +232,14 @@ function Price({ cents, big }: { cents: number | null; big?: boolean }) {
   );
 }
 
-function Card({ e, label, selected, onChoose, big }: { e: Evaluation; label: string; selected: boolean; onChoose: (id: string) => void; big?: boolean }) {
+function Card({ e, label, selected, onChoose, big, areaM2 }: { e: Evaluation; label: string; selected: boolean; onChoose: (id: string) => void; big?: boolean; areaM2: number }) {
   const p = e.product;
+  const hours = mowHours(areaM2, p.areaPerHourM2);
   const util = e.utilization != null ? Math.min(1, e.utilization) : null;
   return (
     <div className={`rounded-2xl border-2 bg-white p-3 text-sm ${selected ? "border-brand" : "border-black/10"}`}>
       <div className={`flex gap-3 ${big ? "max-sm:flex-col" : ""}`}>
-        <ProductImage id={p.id} className={big ? "h-40 w-full shrink-0 sm:h-36 sm:w-44" : "h-20 w-24 shrink-0"} />
+        <ProductImage image={p.image} className={big ? "h-40 w-full shrink-0 sm:h-36 sm:w-44" : "h-20 w-24 shrink-0"} />
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -269,6 +266,10 @@ function Card({ e, label, selected, onChoose, big }: { e: Evaluation; label: str
         <dd>
           {p.maxSlopePercent != null ? `${fmt0.format(p.maxSlopePercent)} %` : "unbekannt"}
           {p.maxEdgeSlopePercent != null ? ` (Rand ${fmt0.format(p.maxEdgeSlopePercent)} %)` : ""}
+        </dd>
+        <dt className="text-anthracite-light">Mähzeit (theoretisch)</dt>
+        <dd title={hours != null ? `${fmt0.format(areaM2)} m² ÷ ${p.areaPerHourM2} m²/h inkl. Ladepausen (${p.areaPerHourBasis ?? ""})` : undefined}>
+          {hours != null ? `${formatMowTime(hours)} je Durchgang` : "keine Herstellerangabe"}
         </dd>
         <dt className="text-anthracite-light">Navigation</dt>
         <dd>{p.navigation.map((n) => NAV[n]).join(", ")}</dd>
@@ -297,6 +298,11 @@ function Card({ e, label, selected, onChoose, big }: { e: Evaluation; label: str
           </>
         )}
       </dl>
+      {big && hours != null && (
+        <p className="mt-1 text-[11px] text-anthracite-light">
+          Mähzeit = Ihre Fläche ÷ {p.areaPerHourM2} m²/h (Herstellerangabe inkl. Ladepausen). Viele Ecken, Hindernisse oder Steigung verlängern sie.
+        </p>
+      )}
       {util != null && (
         <div className="mt-2">
           <div className="h-1.5 overflow-hidden rounded-full bg-black/10">

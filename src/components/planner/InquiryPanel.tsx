@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { COMPANY } from "@/lib/config/company";
 import type { AreaResult } from "@/lib/geo/area";
@@ -7,8 +7,9 @@ import { obstacleMeta } from "@/lib/geo/catalog";
 import { buildInquiryPdf, inquiryNumber, type InquiryPdfData } from "@/lib/pdf/inquiry-pdf";
 import { formatEUR } from "@/lib/pricing/estimate";
 import { installationCents, installationNote } from "@/lib/pricing/installation";
-import { BRAND_LOGOS, PRODUCT_IMAGES } from "@/lib/products/images";
-import type { Product } from "@/lib/products/types";
+import { BRAND_LOGOS } from "@/lib/products/images";
+import { useCatalog } from "./useCatalog";
+import { formatMowTime, mowHours } from "@/lib/recommend/mowtime";
 import { recommend } from "@/lib/recommend/engine";
 import { recommendationInput } from "./RecommendationPanel";
 import { slopeKey } from "./SlopePanel";
@@ -29,20 +30,13 @@ type Props = {
 type Status = { kind: "idle" } | { kind: "working"; text: string } | { kind: "sent"; number: string; pdf: Blob } | { kind: "fallback"; number: string; pdf: Blob; reason: string };
 
 export default function InquiryPanel({ state, areas, captureMap }: Props) {
-  const [products, setProducts] = useState<Product[] | null>(null);
+  const { products, rules } = useCatalog();
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "", address: state.address?.label ?? "", consent: false, website: "" });
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [touched, setTouched] = useState(false);
 
-  useEffect(() => {
-    fetch("/api/products")
-      .then((r) => r.json())
-      .then((d) => setProducts(d.products))
-      .catch(() => setProducts([]));
-  }, []);
-
   const input = recommendationInput(state, areas);
-  const rec = useMemo(() => (products ? recommend(products, input) : null), [products, JSON.stringify(input)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rec = useMemo(() => (products ? recommend(products, input, rules) : null), [products, rules, JSON.stringify(input)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
   const valid = form.name.trim().length >= 2 && emailOk && form.address.trim().length > 3 && form.consent;
@@ -115,6 +109,10 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
                   ["Fläche laut Hersteller", p.maxAreaM2 != null ? `${fmt0.format(p.maxAreaM2)} m²` : "unbekannt"],
                   ["Steigung laut Hersteller", p.maxSlopePercent != null ? `${p.maxSlopePercent} %${p.maxEdgeSlopePercent != null ? ` (Rand ${p.maxEdgeSlopePercent} %)` : ""}` : "unbekannt"],
                   ["Navigation", p.navigation.map((n) => NAV[n]).join(", ")],
+                  ...((): [string, string][] => {
+                    const h = mowHours(areas.netMowingM2, p.areaPerHourM2);
+                    return h != null ? [["Mähzeit (theoretisch)", `${formatMowTime(h)} je Durchgang (${fmt0.format(areas.netMowingM2)} m² ÷ ${p.areaPerHourM2} m²/h inkl. Ladepausen)`]] : [];
+                  })(),
                   ["Auslastung inkl. Reserve", chosenE.utilization != null ? `${fmt0.format(chosenE.utilization * 100)} % (Reserve ${rec.reservePercent} %)` : "unbekannt"],
                   ["Artikelnummer", p.articleNumber ?? "–"],
                 ],
@@ -130,9 +128,9 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
       company: { brand: COMPANY.brand, legalName: COMPANY.legalName, street: COMPANY.street, city: `${COMPANY.postcode} ${COMPANY.city}`, email: COMPANY.email, website: COMPANY.website },
     };
     if (p) {
-      const pi = PRODUCT_IMAGES[p.id];
+      const pi = p.image;
       data.images.product = pi ? await toDataUrl(pi.src, "image/jpeg") : null;
-      data.productCredit = pi?.credit;
+      data.productCredit = pi?.credit ?? undefined;
       const bl = BRAND_LOGOS[p.manufacturer as keyof typeof BRAND_LOGOS];
       data.images.brand = bl ? await toDataUrl(bl, "image/png", 400) : null;
       data.priceCents = p.priceCents;

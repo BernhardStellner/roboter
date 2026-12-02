@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
+  // eigenständiger Server für das Docker-Image (World4you)
+  output: "standalone",
 };
 
 export default nextConfig;
