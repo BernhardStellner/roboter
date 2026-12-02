@@ -20,6 +20,7 @@ import { bboxOf } from "@/lib/geo/suggestions";
 import { ZONE_COLORS } from "@/lib/geo/catalog";
 import { LocalProjection } from "@/lib/geo/projection";
 import RecommendationPanel from "./RecommendationPanel";
+import InquiryPanel from "./InquiryPanel";
 import { useDrawEditor } from "./useDrawEditor";
 import { MANUFACTURERS, usePlanState, type PlanState } from "./usePlanState";
 
@@ -258,6 +259,43 @@ export default function Planner() {
     m.addLayer({ id: "slope", type: "raster", source: "slope", paint: { "raster-resampling": "nearest", "raster-fade-duration": 0 } }, "parcels-fill");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heatmap?.classes, showSlope, mapReady]);
+
+  // Kartenbild für das PDF: auf die Mähflächen zoomen, Steigung ein- oder ausblenden, Bild aus dem Kartencanvas
+  const showSlopeRef = useRef(showSlope);
+  showSlopeRef.current = showSlope;
+  const captureMap = useCallback(
+    async (mode: "plan" | "slope"): Promise<string | null> => {
+      const m = map.current;
+      if (!m) return null;
+      const pts = state.plan.zones.flatMap((z) => z.polygon[0]);
+      if (!pts.length) return null;
+      if (mode === "slope" && !showSlopeRef.current) {
+        setShowSlope(true);
+        await new Promise((r) => setTimeout(r, 300));
+      }
+      const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+      m.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 40, maxZoom: 20, duration: 0 });
+      const had = m.getLayer("slope") ? (m.getLayoutProperty("slope", "visibility") ?? "visible") : null;
+      if (had) m.setLayoutProperty("slope", "visibility", mode === "slope" ? "visible" : "none");
+      await new Promise<void>((resolve) => {
+        const t = setTimeout(resolve, 5000);
+        m.once("idle", () => {
+          clearTimeout(t);
+          resolve();
+        });
+        m.triggerRepaint();
+      });
+      let url: string | null = null;
+      try {
+        url = m.getCanvas().toDataURL("image/jpeg", 0.85);
+      } catch {
+        url = null;
+      }
+      if (had) m.setLayoutProperty("slope", "visibility", had as "visible" | "none");
+      return url;
+    },
+    [state.plan.zones],
+  );
 
   const updatePlan = useCallback((fn: (p: GardenPlan) => GardenPlan) => update((s) => ({ ...s, plan: fn(s.plan) })), [update]);
   const editor = useDrawEditor({ map: map.current, mapReady, active: false, plan: state.plan, updatePlan });
@@ -688,14 +726,7 @@ export default function Planner() {
 
           {state.step === STEP_RECOMMEND && <RecommendationPanel state={state} areas={areas} set={set} />}
 
-          {state.step > STEP_RECOMMEND && (
-            <div className="space-y-3">
-              <h2 className="text-xl font-bold">{STEPS[state.step]}</h2>
-              <p className="rounded-2xl bg-yellow-50 p-4 text-sm">
-                Dieser Schritt wird in der nächsten Ausbaustufe umgesetzt (siehe ROADMAP.md). Ihre bisherige Planung bleibt in diesem Browser gespeichert.
-              </p>
-            </div>
-          )}
+          {state.step === STEP_RECOMMEND + 1 && <InquiryPanel state={state} areas={areas} captureMap={captureMap} />}
         </div>
 
         <div className="flex items-center gap-3 border-t border-black/5 px-5 py-3">
