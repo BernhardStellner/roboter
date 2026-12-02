@@ -55,10 +55,9 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="border-b border-black/5">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          {/* Platzhalter-Wortmarke: offizielles ROTH-Logo erst nach Freigabe der Logodatei einbinden */}
-          <span className="text-lg font-extrabold tracking-tight">
-            <span className="text-roth-red">LET&apos;S DOIT</span> ROTH
-          </span>
+          {/* Logo: vom Kunden bereitgestellt; austauschbar über den Admin-Bereich (Route /brand/logo) */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/logo" alt="ROTH powered by LET'S DOIT" width={160} height={100} className="h-14 w-auto md:h-16" />
           <a href={COMPANY.website} className="text-sm underline-offset-4 hover:underline">
             Zur ROTH-Website
           </a>
@@ -74,7 +73,7 @@ export default function Home() {
           </p>
           <Link
             href="/planer"
-            className="mt-8 inline-block rounded-xl bg-roth-red px-7 py-4 text-lg font-bold text-white shadow-lg shadow-roth-red/20 transition hover:bg-roth-red-dark focus:outline-none focus-visible:ring-4 focus-visible:ring-roth-red/30"
+            className="mt-8 inline-block rounded-xl bg-brand px-7 py-4 text-lg font-bold text-white shadow-lg shadow-brand/20 transition hover:bg-brand-dark focus:outline-none focus-visible:ring-4 focus-visible:ring-brand/30"
           >
             Jetzt Garten kostenlos planen
           </Link>
@@ -129,7 +128,7 @@ export default function Home() {
               <details key={f.q} className="group p-5">
                 <summary className="cursor-pointer list-none font-semibold marker:hidden">
                   {f.q}
-                  <span className="float-right text-roth-red transition group-open:rotate-45">+</span>
+                  <span className="float-right text-brand transition group-open:rotate-45">+</span>
                 </summary>
                 <p className="mt-2 text-anthracite-light">{f.a}</p>
               </details>
