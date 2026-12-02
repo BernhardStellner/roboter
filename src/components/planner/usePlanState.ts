@@ -1,0 +1,114 @@
+"use client";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { LonLat } from "@/lib/geo/projection";
+import type { GardenPlan } from "@/lib/geo/types";
+
+export const MANUFACTURERS = ["Husqvarna", "Segway Navimow", "Kress", "Gardena"] as const;
+
+export interface PlanState {
+  version: 1;
+  step: number;
+  address: { label: string; position: LonLat } | null;
+  /** leere Liste + noPreference=true → "Keine Präferenz" */
+  manufacturers: string[];
+  noPreference: boolean;
+  plan: GardenPlan;
+  /** Kunde hat bestätigt, dass die gewählten Grundstücke stimmen */
+  parcelsConfirmed: boolean;
+  /** keine Katasterdaten nutzbar → vollständig manuelle Planung */
+  manualMode: boolean;
+}
+
+const STORAGE_KEY = "roth-planer:v1";
+
+export const EMPTY_STATE: PlanState = {
+  version: 1,
+  step: 0,
+  address: null,
+  manufacturers: [],
+  noPreference: false,
+  plan: { parcels: [], zones: [], obstacles: [], corridors: [], points: [] },
+  parcelsConfirmed: false,
+  manualMode: false,
+};
+
+function load(): PlanState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return EMPTY_STATE;
+    const s = JSON.parse(raw);
+    return s?.version === 1 ? { ...EMPTY_STATE, ...s } : EMPTY_STATE;
+  } catch {
+    return EMPTY_STATE;
+  }
+}
+
+/**
+ * Planungszustand mit Rückgängig/Wiederherstellen und automatischer
+ * Zwischenspeicherung im Browser (localStorage, nur auf diesem Gerät).
+ */
+export function usePlanState() {
+  const [state, setState] = useState<PlanState>(EMPTY_STATE);
+  const past = useRef<PlanState[]>([]);
+  const future = useRef<PlanState[]>([]);
+  const [, force] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+
+  useEffect(() => {
+    setState(load());
+    setLoaded(true);
+  }, []);
+
+  useEffect(() => {
+    if (!loaded) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      /* Speicher voll oder deaktiviert – Planung funktioniert weiter, nur ohne Zwischenspeicher */
+    }
+  }, [state, loaded]);
+
+  /** Änderung mit Undo-Eintrag */
+  const update = useCallback((fn: (s: PlanState) => PlanState) => {
+    setState((s) => {
+      const next = fn(s);
+      if (next === s) return s;
+      past.current.push(s);
+      if (past.current.length > 100) past.current.shift();
+      future.current = [];
+      return next;
+    });
+    force((n) => n + 1);
+  }, []);
+
+  /** Änderung ohne Undo-Eintrag (z. B. Schrittwechsel) */
+  const set = useCallback((fn: (s: PlanState) => PlanState) => setState(fn), []);
+
+  const undo = useCallback(() => {
+    const prev = past.current.pop();
+    if (!prev) return;
+    setState((s) => {
+      future.current.push(s);
+      return prev;
+    });
+    force((n) => n + 1);
+  }, []);
+
+  const redo = useCallback(() => {
+    const next = future.current.pop();
+    if (!next) return;
+    setState((s) => {
+      past.current.push(s);
+      return next;
+    });
+    force((n) => n + 1);
+  }, []);
+
+  const reset = useCallback(() => {
+    past.current = [];
+    future.current = [];
+    setState(EMPTY_STATE);
+  }, []);
+
+  return { state, update, set, undo, redo, reset, canUndo: past.current.length > 0, canRedo: future.current.length > 0, loaded };
+}

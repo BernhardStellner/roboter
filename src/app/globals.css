@@ -1,26 +1,21 @@
 @import "tailwindcss";
+@import "maplibre-gl/dist/maplibre-gl.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * Farbwerte sind Platzhalter in Anlehnung an die Vorgabe (Rot, Weiß, Anthrazit, Grüntöne).
+ * Vor Livegang mit dem offiziellen CI-Manual von LET'S DOIT ROTH abgleichen.
+ */
+@theme {
+  --color-roth-red: #d0021b;
+  --color-roth-red-dark: #a50016;
+  --color-anthracite: #2f3237;
+  --color-anthracite-light: #4a4e55;
+  --color-lawn: #4f9a3a;
+  --color-lawn-light: #e8f3e3;
+  --color-surface: #f6f6f4;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
-}
+html, body { height: 100%; }
+body { background: #fff; color: var(--color-anthracite); }
+.maplibregl-ctrl-attrib a { color: inherit; text-decoration: underline; }
