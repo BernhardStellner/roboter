@@ -5,6 +5,7 @@ import type { GardenPlan } from "@/lib/geo/types";
 import type { Suggestion } from "@/lib/geo/suggestions";
 import type { SlopeStats } from "@/lib/terrain/slope";
 import type { PaintState } from "./usePaintEditor";
+import type { TravelCostResult } from "@/lib/pricing/travel";
 
 export interface TerrainResult {
   stats: SlopeStats;
@@ -56,6 +57,10 @@ export interface PlanState {
   noPreference: boolean;
   /** Begrenzungskabel bevorzugt, kabellos bevorzugt oder egal */
   wirePreference: "wire" | "wireless" | "any";
+  /** vom Kunden gewähltes Modell (Standard: Empfehlung) */
+  selectedProductId: string | null;
+  /** Anfahrt vom Firmenstandort (Straßenentfernung) */
+  travel: { forPos: string; result: TravelCostResult } | null;
   plan: GardenPlan;
   /** Kunde hat bestätigt, dass die gewählten Grundstücke stimmen */
   parcelsConfirmed: boolean;
@@ -78,6 +83,8 @@ export const EMPTY_STATE: PlanState = {
   manufacturers: [],
   noPreference: false,
   wirePreference: "any",
+  selectedProductId: null,
+  travel: null,
   plan: { parcels: [], zones: [], obstacles: [], corridors: [], points: [] },
   parcelsConfirmed: false,
   manualMode: false,

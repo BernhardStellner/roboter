@@ -136,7 +136,7 @@ export const PRODUCT_CATALOG: Product[] = [
     ["X390", 10000, "segway-navimow-x390"],
   ] as const).map(([m, area, slug]) =>
     p({
-      manufacturer: "Segway Navimow", model: `Navimow ${m}`, navigation: ["rtk", "vision"],
+      manufacturer: "Segway Navimow", model: m, navigation: ["rtk", "vision"],
       maxAreaM2: area, maxSlopePercent: 50, maxEdgeSlopePercent: 25, cutWidthCm: 23.7, cutHeightMm: [20, 70], noiseDb: 60,
       sources: [src(`https://uk.navimow.com/products/${slug}`, "UK", NAVIMOW_NOTE), src("https://navimow.segway.com/pages/navimow-x3-specs", "INT")],
       notes: ["Positionierung EFLS 3.0; ob eine eigene Antenne nötig ist, ist in den Quellen widersprüchlich (Netz-RTK vs. separate Antenne)"],

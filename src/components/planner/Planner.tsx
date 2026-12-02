@@ -19,6 +19,7 @@ import { createGrid, encodeRLE, fillPolygons, MOW, NO_MOW, vectorize, type Paint
 import { bboxOf } from "@/lib/geo/suggestions";
 import { ZONE_COLORS } from "@/lib/geo/catalog";
 import { LocalProjection } from "@/lib/geo/projection";
+import RecommendationPanel from "./RecommendationPanel";
 import { useDrawEditor } from "./useDrawEditor";
 import { MANUFACTURERS, usePlanState, type PlanState } from "./usePlanState";
 
@@ -26,6 +27,7 @@ const STEPS = ["Standort", "Flächen", "Analyse", "Hersteller", "Empfehlung", "A
 const STEP_AREAS = 1;
 const STEP_SLOPE = 2;
 const STEP_MANUFACTURER = 3;
+const STEP_RECOMMEND = 4;
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
 /** Plan als GeoJSON für die reine Anzeige (außerhalb des Editors) */
@@ -74,6 +76,8 @@ export default function Planner() {
       zoom: 10,
       maxZoom: 21,
       attributionControl: false,
+      // nötig, um für das PDF ein Bild der Karte zu erzeugen
+      canvasContextAttributes: { preserveDrawingBuffer: true },
       style: {
         version: 8,
         sources: {
@@ -452,7 +456,9 @@ export default function Planner() {
           ? true
           : state.step === STEP_MANUFACTURER
             ? state.noPreference || state.manufacturers.length > 0
-            : false;
+            : state.step === STEP_RECOMMEND
+              ? true
+              : false;
   const next = () =>
     set((s) =>
       s.step === STEP_AREAS && s.areasPhase === "check" ? { ...s, areasPhase: "edit" } : { ...s, step: Math.min(s.step + 1, STEPS.length - 1), areasPhase: s.step === 0 ? "check" : s.areasPhase },
@@ -680,7 +686,9 @@ export default function Planner() {
 
           {state.step === STEP_SLOPE && <SlopePanel state={state} set={set} onShowSpot={showSpot} />}
 
-          {state.step > STEP_MANUFACTURER && (
+          {state.step === STEP_RECOMMEND && <RecommendationPanel state={state} areas={areas} set={set} />}
+
+          {state.step > STEP_RECOMMEND && (
             <div className="space-y-3">
               <h2 className="text-xl font-bold">{STEPS[state.step]}</h2>
               <p className="rounded-2xl bg-yellow-50 p-4 text-sm">
