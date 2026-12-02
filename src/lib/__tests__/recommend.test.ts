@@ -41,13 +41,17 @@ const prod = (o: Partial<Product>): Product => ({
 });
 
 describe("Empfehlung", () => {
-  it("Katalog: alle Modelle mit Quelle, ohne erfundene Preise", () => {
+  it("Katalog: alle Modelle mit Quelle, Preise nur als AT-UVP mit AT-Quelle", () => {
     expect(PRODUCT_CATALOG.length).toBeGreaterThan(20);
     for (const p of PRODUCT_CATALOG) {
       expect(p.sources.length).toBeGreaterThan(0);
-      expect(p.priceCents).toBeNull();
       expect(p.status).toBe("unverified");
+      if (p.priceCents != null) {
+        expect(Number.isInteger(p.priceCents) && p.priceCents > 0).toBe(true);
+        expect(p.sources.some((s) => s.market === "AT")).toBe(true);
+      }
     }
+    expect(PRODUCT_CATALOG.filter((p) => p.priceCents != null).length).toBeGreaterThan(25);
     expect(new Set(PRODUCT_CATALOG.map((p) => p.id)).size).toBe(PRODUCT_CATALOG.length);
   });
 

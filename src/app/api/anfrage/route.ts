@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   let summary: [string, string][] = [];
   try {
     const s = JSON.parse(f.summary);
-    if (Array.isArray(s)) summary = s.filter((r) => Array.isArray(r) && r.length === 2).map((r) => [String(r[0]).slice(0, 100), String(r[1]).slice(0, 500)]).slice(0, 40);
+    if (Array.isArray(s)) summary = s.filter((r) => Array.isArray(r) && r.length === 2).map((r) => [String(r[0]).slice(0, 100), String(r[1]).slice(0, 500)] as [string, string]).slice(0, 40);
   } catch {
     /* ohne Übersicht */
   }

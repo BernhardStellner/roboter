@@ -5,7 +5,7 @@
  *  - nur reale Modelle aus offiziellen Herstellerquellen, mit Quelle und Abrufdatum
  *  - unbekannte Werte sind null und werden als „unbekannt“ angezeigt, nie mit Annahmen gefüllt
  *  - Status „unverified“, bis ROTH die Werte im Admin-Bereich bestätigt hat
- *  - Preise nur, wenn ROTH sie pflegt (Herstellerpreise anderer Märkte werden nicht übernommen)
+ *  - Preise: österreichische UVP mit AT-Quelle; ROTH kann sie im Admin überschreiben (Preise anderer Märkte werden nicht übernommen)
  *  - keine Herstellertexte, -bilder oder -logos
  */
 
