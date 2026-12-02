@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ZONE_COLORS } from "@/lib/geo/catalog";
 import { bboxOf, buildSuggestions, type Suggestion } from "@/lib/geo/suggestions";
 import { LocalProjection } from "@/lib/geo/projection";
@@ -37,22 +37,47 @@ type Props = {
   state: PlanState;
   update: (fn: (s: PlanState) => PlanState) => void;
   set: (fn: (s: PlanState) => PlanState) => void;
+  /** hebt die gerade geprüften Vorschläge auf der Karte hervor */
+  onFocus?: (ids: string[]) => void;
 };
 
 type Group = { key: string; title: string; items: Suggestion[]; areaM2: number };
 
-/** Gleichartige Hindernisse zusammenfassen (z. B. „12 Bäume“), Mähflächen einzeln */
-function groupSuggestions(list: Suggestion[]): Group[] {
-  const groups = new Map<string, Group>();
+const KIND_ORDER = ["haus", "garage", "gartenhaus", "pool", "teich", "terrasse", "nicht_maehen", "hecke", "gemuesebeet", "blumenbeet", "sonstiges", "baum"];
+
+/**
+ * Prüfschritte: jede Mähfläche und jedes Hindernis einzeln, nur Bäume gesammelt (sonst zu viele Schritte).
+ * Reihenfolge: Mähflächen, Gebäude, Wasser, befestigte Flächen, Hecken, Beete, Sonstiges, Bäume.
+ */
+function reviewSteps(list: Suggestion[]): Group[] {
+  const steps: Group[] = [];
+  const trees: Suggestion[] = [];
   for (const sg of list) {
-    const key = sg.type === "zone" ? `zone:${sg.id}` : `obst:${sg.kind}:${sg.label.startsWith("Baum") ? "Baum" : sg.label}`;
-    const g = groups.get(key) ?? { key, title: sg.label.startsWith("Baum") ? "Baum" : sg.label, items: [], areaM2: 0 };
-    g.items.push(sg);
-    g.areaM2 += sg.areaM2;
-    groups.set(key, g);
+    if (sg.type === "obstacle" && sg.kind === "baum") trees.push(sg);
+    else steps.push({ key: sg.id, title: sg.label, items: [sg], areaM2: sg.areaM2 });
   }
-  return [...groups.values()];
+  const rank = (g: Group) => (g.items[0].type === "zone" ? -1 : KIND_ORDER.indexOf(g.items[0].kind ?? "sonstiges"));
+  steps.sort((a, b) => rank(a) - rank(b) || b.areaM2 - a.areaM2);
+  if (trees.length) steps.push({ key: "baeume", title: trees.length > 1 ? `${trees.length} Bäume` : "Baum", items: trees, areaM2: trees.reduce((s, t) => s + t.areaM2, 0) });
+  return steps;
 }
+
+function stepStatus(g: Group): Suggestion["status"] {
+  if (g.items.some((x) => x.status === "open")) return "open";
+  return g.items.some((x) => x.status === "accepted") ? "accepted" : "discarded";
+}
+
+const QUESTION: Record<string, string> = {
+  zone: "Ist das Ihre Rasenfläche, die gemäht werden soll?",
+  haus: "Ist hier ein Gebäude?",
+  gartenhaus: "Steht hier eine Hütte, Garage oder Überdachung?",
+  pool: "Ist hier ein Pool oder Teich?",
+  nicht_maehen: "Ist das eine Einfahrt, ein Weg oder eine Terrasse?",
+  hecke: "Ist hier eine Hecke?",
+  gemuesebeet: "Ist hier ein Beet oder offener Boden?",
+  sonstiges: "Ist hier ein Strauch oder Beet, um das herum gemäht wird?",
+  baum: "Stehen hier Bäume? Markiert ist nur der Stamm – unter der Krone kann gemäht werden.",
+};
 
 const CONF: Record<string, { text: string; cls: string }> = {
   hoch: { text: "sicher", cls: "bg-lawn-light text-lawn" },
@@ -60,7 +85,7 @@ const CONF: Record<string, { text: string; cls: string }> = {
   niedrig: { text: "unsicher", cls: "bg-orange-100" },
 };
 
-export default function AnalysisPanel({ state, update, set }: Props) {
+export default function AnalysisPanel({ state, update, set, onFocus }: Props) {
   const [running, setRunning] = useState(false);
   const key = analysisKey(state);
   const a = state.analysis?.forKey === key ? state.analysis : null;
@@ -138,14 +163,32 @@ export default function AnalysisPanel({ state, update, set }: Props) {
       return { ...s, plan, analysis: { ...s.analysis, suggestions } };
     });
 
-  const open = a?.suggestions.filter((s) => s.status === "open") ?? [];
-  const groups = groupSuggestions(a?.suggestions ?? []);
+  const steps = useMemo(() => reviewSteps(a?.suggestions ?? []), [a?.suggestions]);
+  /** gewählter Prüfschritt; null = automatisch der erste offene */
+  const [cursor, setCursor] = useState<string | null>(null);
+  let curIdx = cursor ? steps.findIndex((g) => g.key === cursor) : -1;
+  if (curIdx < 0) curIdx = steps.findIndex((g) => stepStatus(g) === "open");
+  const current = curIdx >= 0 ? steps[curIdx] : null;
+  const openCount = steps.filter((g) => stepStatus(g) === "open").length;
+  const accepted = steps.filter((g) => stepStatus(g) === "accepted").length;
+  const focusKey = !running && current ? current.items.map((x) => x.id).join("|") : "";
+  useEffect(() => {
+    onFocus?.(focusKey ? focusKey.split("|") : []);
+  }, [focusKey, onFocus]);
+  useEffect(() => () => onFocus?.([]), [onFocus]);
+
+  const decide = (g: Group, status: Suggestion["status"]) => {
+    setStatus(g.items.map((x) => x.id), status);
+    // weiter zum nächsten offenen Schritt nach diesem
+    const next = steps.findIndex((h, i) => i > steps.indexOf(g) && stepStatus(h) === "open");
+    setCursor(next >= 0 ? steps[next].key : null);
+  };
 
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold">Automatische Analyse</h2>
+      <h2 className="text-xl font-bold">Erkannte Flächen prüfen</h2>
       <p className="text-sm text-anthracite-light">
-        Wir haben Luftbild, Höhenmodell und Kataster für Ihr Grundstück ausgewertet. Alles hier ist ein <strong>Vorschlag</strong>: Bitte prüfen Sie ihn am Luftbild, im nächsten Schritt können Sie alles anpassen.
+        Wir haben Luftbild, Höhenmodell und Kataster für Ihr Grundstück ausgewertet. Bitte gehen Sie die erkannten Flächen <strong>nacheinander</strong> durch: Die jeweilige Fläche blinkt orange auf der Karte, Sie bestätigen oder verwerfen sie. Im nächsten Schritt können Sie alles anpassen.
       </p>
 
       {running && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Grundstück wird analysiert … (dauert einige Sekunden)</div>}
@@ -153,72 +196,80 @@ export default function AnalysisPanel({ state, update, set }: Props) {
       {a && !running && (
         <>
           <section className="rounded-2xl bg-surface p-4 text-sm">
-            <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Erkannt</h3>
-              {open.length > 1 && (
-                <button onClick={() => setStatus(open.map((s) => s.id), "accepted")} className="rounded-lg bg-anthracite px-3 py-1.5 text-xs font-semibold text-white">
-                  Alle übernehmen
-                </button>
-              )}
-            </div>
-            {a.landUseError && <p className="mt-2 text-brand">Daten sind gerade nicht erreichbar. Sie können Ihre Flächen im nächsten Schritt selbst einzeichnen.</p>}
-            {!a.landUseError && a.suggestions.length === 0 && (
-              <p className="mt-2 text-anthracite-light">Keine Vorschläge gefunden. Sie zeichnen Ihre Mähfläche im nächsten Schritt selbst ein.</p>
+            {a.landUseError && <p className="text-brand">Daten sind gerade nicht erreichbar. Sie können Ihre Flächen im nächsten Schritt selbst einzeichnen.</p>}
+            {!a.landUseError && steps.length === 0 && (
+              <p className="text-anthracite-light">Keine Vorschläge gefunden. Sie zeichnen Ihre Mähfläche im nächsten Schritt selbst ein.</p>
             )}
-            <ul className="mt-3 space-y-2">
-              {groups.map((g) => {
-                const sg = g.items[0];
-                const ids = g.items.map((x) => x.id);
-                const openN = g.items.filter((x) => x.status === "open").length;
-                const accN = g.items.filter((x) => x.status === "accepted").length;
-                const status = openN ? "open" : accN ? "accepted" : "discarded";
-                const conf = CONF[sg.confidence ?? "mittel"];
-                return (
-                  <li key={g.key} className={`rounded-xl border bg-white p-3 ${status === "discarded" ? "opacity-50" : ""} ${status === "accepted" ? "border-lawn" : "border-black/10"}`}>
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <p className="font-semibold">
-                          {sg.type === "zone" ? "Mähfläche: " : g.items.length > 1 ? `${g.items.length} × ` : "Hindernis: "}
-                          {sg.type === "zone" ? sg.label : g.title}
-                        </p>
-                        <p className="text-xs text-anthracite-light">
-                          {g.title === "Baum" ? "" : `ca. ${fmt0.format(g.areaM2)} m² · `}
-                          {sg.reason}
-                        </p>
-                      </div>
-                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${conf.cls}`}>{conf.text}</span>
-                    </div>
-                    <div className="mt-2 flex gap-2">
-                      {status === "open" ? (
-                        <>
-                          <button onClick={() => setStatus(ids, "accepted")} className="rounded-lg bg-lawn px-3 py-1.5 text-xs font-semibold text-white">
-                            Übernehmen
-                          </button>
-                          <button onClick={() => setStatus(ids, "discarded")} className="rounded-lg border border-black/15 px-3 py-1.5 text-xs font-semibold">
-                            Verwerfen
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <span className="text-xs text-anthracite-light">{status === "accepted" ? "Übernommen – im nächsten Schritt bearbeitbar" : "Verworfen"}</span>
-                          <button onClick={() => setStatus(ids, "open")} className="ml-auto text-xs underline">
-                            Rückgängig
-                          </button>
-                        </>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-
-          <section className="rounded-2xl bg-surface p-4 text-sm">
-            <h3 className="font-semibold">Gelände</h3>
-            {a.terrainError || !a.terrain ? (
-              <p className="mt-2 text-anthracite-light">Das Geländemodell ist gerade nicht verfügbar. Die Steigung wird bei der Beratung geprüft.</p>
-            ) : (
-              <TerrainSummary t={a.terrain} />
+            {current && (
+              <div className="rounded-xl border-2 border-accent bg-white p-3" aria-live="polite">
+                <div className="flex items-center justify-between text-xs text-anthracite-light">
+                  <span>
+                    Prüfung {curIdx + 1} von {steps.length}
+                  </span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${CONF[current.items[0].confidence ?? "mittel"].cls}`}>{CONF[current.items[0].confidence ?? "mittel"].text}</span>
+                </div>
+                <div className="mt-2 flex h-1.5 gap-0.5">
+                  {steps.map((g, i) => {
+                    const st = stepStatus(g);
+                    return <div key={g.key} className={`flex-1 rounded-full ${i === curIdx ? "bg-accent" : st === "accepted" ? "bg-lawn" : st === "discarded" ? "bg-black/30" : "bg-black/10"}`} />;
+                  })}
+                </div>
+                <p className="mt-3 font-semibold">{QUESTION[current.items[0].type === "zone" ? "zone" : (current.items[0].kind ?? "sonstiges")] ?? "Stimmt dieser Vorschlag?"}</p>
+                <p className="mt-1 text-xs text-anthracite-light">
+                  <span className="font-medium text-anthracite">{current.title}</span>
+                  {current.key === "baeume" ? "" : ` · ca. ${fmt0.format(current.areaM2)} m²`} · {current.items[0].reason}
+                </p>
+                <p className="mt-1 text-[11px] text-anthracite-light">Auf der Karte orange umrandet.</p>
+                <div className="mt-3 grid grid-cols-2 gap-2">
+                  <button onClick={() => decide(current, "accepted")} className="rounded-lg bg-lawn px-3 py-2.5 text-sm font-semibold text-white">
+                    ✓ Ja, stimmt
+                  </button>
+                  <button onClick={() => decide(current, "discarded")} className="rounded-lg border border-black/15 px-3 py-2.5 text-sm font-semibold">
+                    ✗ Nein
+                  </button>
+                </div>
+                <div className="mt-2 flex justify-between text-xs">
+                  <button disabled={curIdx === 0} onClick={() => setCursor(steps[curIdx - 1].key)} className="underline disabled:opacity-30">
+                    ← Zurück
+                  </button>
+                  {openCount > 1 && (
+                    <button onClick={() => { setStatus(steps.flatMap((g) => g.items.filter((x) => x.status === "open").map((x) => x.id)), "accepted"); setCursor(null); }} className="underline">
+                      Restliche {openCount} ungeprüft übernehmen
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {!current && steps.length > 0 && (
+              <div className="rounded-xl border-2 border-lawn bg-white p-3">
+                <p className="font-semibold">✓ Alles geprüft</p>
+                <p className="text-xs text-anthracite-light">
+                  {accepted} übernommen, {steps.length - accepted} verworfen. Im nächsten Schritt können Sie alles noch anpassen.
+                </p>
+              </div>
+            )}
+            {steps.length > 0 && (
+              <ol className="mt-3 space-y-1">
+                {steps.map((g, i) => {
+                  const st = stepStatus(g);
+                  return (
+                    <li key={g.key}>
+                      <button
+                        onClick={() => setCursor(g.key)}
+                        className={`flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs ${i === curIdx ? "bg-accent/15 font-semibold" : "hover:bg-white"}`}
+                      >
+                        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-full text-[11px] text-white ${st === "accepted" ? "bg-lawn" : st === "discarded" ? "bg-black/35" : "border border-black/20 bg-white"}`}>
+                          {st === "accepted" ? "✓" : st === "discarded" ? "✗" : ""}
+                        </span>
+                        <span className={`flex-1 ${st === "discarded" ? "line-through opacity-60" : ""}`}>
+                          {g.items[0].type === "zone" ? "Mähfläche" : g.title}
+                        </span>
+                        {g.key !== "baeume" && <span className="text-anthracite-light">{fmt0.format(g.areaM2)} m²</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ol>
             )}
           </section>
 
@@ -234,7 +285,7 @@ export default function AnalysisPanel({ state, update, set }: Props) {
   );
 }
 
-function TerrainSummary({ t }: { t: TerrainResult }) {
+export function TerrainSummary({ t }: { t: TerrainResult }) {
   const s = t.stats;
   const qualityText = { hoch: "hoch", eingeschraenkt: "eingeschränkt", unzureichend: "nicht ausreichend" }[t.quality];
   return (

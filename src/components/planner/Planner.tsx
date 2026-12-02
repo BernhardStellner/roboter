@@ -12,11 +12,14 @@ import AddressSearch from "./AddressSearch";
 import AnalysisPanel, { analysisKey, type SlopeHeatmap } from "./AnalysisPanel";
 import { SLOPE_CLASSES } from "@/lib/terrain/slope";
 import AreasPanel, { hint, targetLabel } from "./AreasPanel";
+import SlopePanel, { slopeKey } from "./SlopePanel";
 import { useDrawEditor } from "./useDrawEditor";
 import { MANUFACTURERS, usePlanState, type PlanState } from "./usePlanState";
 
-const STEPS = ["Standort", "Hersteller", "Analyse", "Flächen", "Empfehlung", "Anfrage"];
-const STEP_AREAS = 3;
+const STEPS = ["Standort", "Flächen", "Analyse", "Hersteller", "Empfehlung", "Anfrage"];
+const STEP_AREAS = 1;
+const STEP_SLOPE = 2;
+const STEP_MANUFACTURER = 3;
 const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
 
 /** Plan als GeoJSON für die reine Anzeige (außerhalb des Editors) */
@@ -44,6 +47,8 @@ export default function Planner() {
   const [showSlope, setShowSlope] = useState(false);
   const [parcelStatus, setParcelStatus] = useState<ParcelFetch>("idle");
   const [sheetOpen, setSheetOpen] = useState(true);
+  /** Vorschläge, die gerade geprüft werden (animiert hervorgehoben) */
+  const [focusIds, setFocusIds] = useState<string[]>([]);
   const stateRef = useRef<PlanState>(state);
   stateRef.current = state;
 
@@ -70,6 +75,8 @@ export default function Planner() {
           address: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           plan: { type: "geojson", data: EMPTY_FC },
           suggestions: { type: "geojson", data: EMPTY_FC },
+          focus: { type: "geojson", data: EMPTY_FC },
+          spot: { type: "geojson", data: EMPTY_FC },
         },
         layers: [
           { id: "street", type: "raster", source: "street", layout: { visibility: "none" } },
@@ -83,6 +90,10 @@ export default function Planner() {
           { id: "plan-point", type: "circle", source: "plan", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 7, "circle-color": ["get", "color"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
           { id: "sugg-fill", type: "fill", source: "suggestions", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.22 } },
           { id: "sugg-line", type: "line", source: "suggestions", paint: { "line-color": ["get", "color"], "line-width": 2.5, "line-dasharray": [1.5, 1.5] } },
+          { id: "focus-fill", type: "fill", source: "focus", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.35 } },
+          { id: "focus-halo", type: "line", source: "focus", paint: { "line-color": "#ffffff", "line-width": 7, "line-opacity": 0.9 } },
+          { id: "focus-line", type: "line", source: "focus", paint: { "line-color": "#ef7e1a", "line-width": 4, "line-dasharray": [2, 2] } },
+          { id: "spot-pt", type: "circle", source: "spot", paint: { "circle-radius": 14, "circle-color": "rgba(0,0,0,0)", "circle-stroke-color": "#ef7e1a", "circle-stroke-width": 4 } },
           { id: "address-pt", type: "circle", source: "address", paint: { "circle-radius": 7, "circle-color": "#ef7e1a", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
         ],
       },
@@ -125,9 +136,9 @@ export default function Planner() {
   useEffect(() => {
     const m = map.current;
     if (!m || !mapReady) return;
-    const editing = state.step === STEP_AREAS;
+    const editing = state.step === STEP_AREAS && state.areasPhase === "edit";
     (m.getSource("plan") as GeoJSONSource).setData(editing ? EMPTY_FC : planToGeoJSON(state.plan));
-    const a = state.analysis && state.analysis.forKey === analysisKey(state) && state.step === 2 ? state.analysis : null;
+    const a = state.analysis && state.analysis.forKey === analysisKey(state) && state.step === STEP_AREAS && state.areasPhase === "check" ? state.analysis : null;
     (m.getSource("suggestions") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: (a?.suggestions ?? [])
@@ -141,7 +152,74 @@ export default function Planner() {
     for (const id of ["parcels-fill", "parcels-line"]) m.setLayoutProperty(id, "visibility", editing ? "none" : "visible");
   }, [state, mapReady]);
 
-  const heatmap: SlopeHeatmap | null = state.analysis?.forKey === analysisKey(state) ? (state.analysis.heatmap ?? null) : null;
+  // Prüfmodus: aktuellen Vorschlag animiert hervorheben und hinzoomen
+  const focusKey = state.step === STEP_AREAS && state.areasPhase === "check" ? focusIds.join("|") : "";
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !mapReady) return;
+    const all = state.analysis?.suggestions ?? [];
+    const items = focusKey ? all.filter((sg) => focusIds.includes(sg.id)) : [];
+    (m.getSource("focus") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: items.map((sg) => ({
+        type: "Feature",
+        properties: { color: sg.type === "zone" ? "#7cb342" : obstacleMeta(sg.kind ?? "sonstiges").color },
+        geometry: { type: "Polygon", coordinates: sg.polygon.map(closeRing) },
+      })),
+    });
+    // andere offene Vorschläge abdunkeln, solange einer geprüft wird
+    m.setPaintProperty("sugg-fill", "fill-opacity", items.length ? 0.06 : 0.22);
+    m.setPaintProperty("sugg-line", "line-opacity", items.length ? 0.35 : 1);
+    if (!items.length) return;
+    const pts = items.flatMap((sg) => sg.polygon[0]);
+    const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+    const mobile = window.innerWidth < 768;
+    m.fitBounds(
+      [[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]],
+      { padding: mobile ? { top: 70, left: 40, right: 40, bottom: Math.round(window.innerHeight * 0.5) } : 110, maxZoom: 20, duration: 700 },
+    );
+    // Animation: pulsierende Füllung und laufende Umrandung
+    const dash = [[0, 2, 2], [0.5, 2, 1.5], [1, 2, 1], [1.5, 2, 0.5], [2, 2, 0], [0, 0.5, 2, 1.5], [0, 1, 2, 1], [0, 1.5, 2, 0.5]];
+    let raf = 0, last = -1;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const s = (t - t0) / 1000;
+      m.setPaintProperty("focus-fill", "fill-opacity", 0.2 + 0.3 * (0.5 + 0.5 * Math.sin(s * 4)));
+      const step = Math.floor(s * 10) % dash.length;
+      if (step !== last) {
+        last = step;
+        m.setPaintProperty("focus-line", "line-dasharray", dash[step]);
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusKey, mapReady]);
+
+  // Heatmap: im Schritt „Analyse“ für die fertige Mähfläche, davor für das Grundstück
+  const heatmap: SlopeHeatmap | null =
+    state.step >= STEP_SLOPE
+      ? state.slope?.forKey === slopeKey(state)
+        ? state.slope.heatmap
+        : null
+      : state.analysis?.forKey === analysisKey(state)
+        ? (state.analysis.heatmap ?? null)
+        : null;
+  // Im Schritt „Analyse“ die Steigung automatisch zeigen
+  useEffect(() => {
+    if (state.step === STEP_SLOPE) setShowSlope(true);
+    const m = map.current;
+    // Mähflächen im Schritt „Analyse“ nur leicht füllen, damit die Heatmap lesbar bleibt
+    if (m && mapReady) m.setPaintProperty("plan-fill", "fill-opacity", state.step === STEP_SLOPE ? 0.08 : 0.4);
+    if (m && mapReady && state.step !== STEP_SLOPE) (m.getSource("spot") as GeoJSONSource).setData(EMPTY_FC);
+  }, [state.step, mapReady]);
+  const showSpot = useCallback((p: LonLat) => {
+    const m = map.current;
+    if (!m) return;
+    (m.getSource("spot") as GeoJSONSource).setData({ type: "FeatureCollection", features: [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: p } }] });
+    m.flyTo({ center: p, zoom: 20, duration: 700 });
+  }, []);
   // Steigungs-Heatmap als Bildquelle (im Browser gezeichnet, nichts wird gespeichert)
   useEffect(() => {
     const m = map.current;
@@ -167,7 +245,7 @@ export default function Planner() {
   }, [heatmap?.classes, showSlope, mapReady]);
 
   const updatePlan = useCallback((fn: (p: GardenPlan) => GardenPlan) => update((s) => ({ ...s, plan: fn(s.plan) })), [update]);
-  const editor = useDrawEditor({ map: map.current, mapReady, active: state.step === STEP_AREAS, plan: state.plan, updatePlan });
+  const editor = useDrawEditor({ map: map.current, mapReady, active: state.step === STEP_AREAS && state.areasPhase === "edit", plan: state.plan, updatePlan });
 
   // Beim Zeichnen auf dem Handy die Karte freigeben; Esc bricht ab
   useEffect(() => {
@@ -277,16 +355,25 @@ export default function Planner() {
     setTimeout(() => setToast(null), 4000);
   }
 
+  const checking = state.step === STEP_AREAS && state.areasPhase === "check";
   const canNext =
     state.step === 0
       ? state.parcelsConfirmed || state.manualMode
-      : state.step === 1
-        ? state.noPreference || state.manufacturers.length > 0
-        : state.step === 2
+      : state.step === STEP_AREAS
+        ? checking || (areas.netMowingM2 > 0 && !editor.target)
+        : state.step === STEP_SLOPE
           ? true
-          : state.step === STEP_AREAS
-            ? areas.netMowingM2 > 0 && !editor.target
+          : state.step === STEP_MANUFACTURER
+            ? state.noPreference || state.manufacturers.length > 0
             : false;
+  const next = () =>
+    set((s) =>
+      s.step === STEP_AREAS && s.areasPhase === "check" ? { ...s, areasPhase: "edit" } : { ...s, step: Math.min(s.step + 1, STEPS.length - 1), areasPhase: s.step === 0 ? "check" : s.areasPhase },
+    );
+  const back = () =>
+    set((s) =>
+      s.step === STEP_AREAS && s.areasPhase === "edit" ? { ...s, areasPhase: "check" } : { ...s, step: s.step - 1, areasPhase: s.step === STEP_SLOPE ? "edit" : s.areasPhase },
+    );
 
   return (
     <div className="relative flex h-dvh flex-col md:flex-row">
@@ -438,7 +525,7 @@ export default function Planner() {
             </div>
           )}
 
-          {state.step === 1 && (
+          {state.step === STEP_MANUFACTURER && (
             <div className="space-y-4">
               <h2 className="text-xl font-bold">Haben Sie bereits einen bevorzugten Hersteller?</h2>
               <p className="text-sm text-anthracite-light">Mehrfachauswahl möglich.</p>
@@ -469,14 +556,39 @@ export default function Planner() {
                   );
                 })}
               </div>
+              <div className="pt-2">
+                <h3 className="font-semibold">Begrenzungskabel oder kabellos?</h3>
+                <p className="mt-1 text-sm text-anthracite-light">Kabellose Modelle navigieren per Satellit oder Kamera, es muss nichts verlegt werden.</p>
+                <div className="mt-3 grid grid-cols-3 gap-2" role="radiogroup" aria-label="Begrenzungskabel">
+                  {(
+                    [
+                      ["wire", "Mit Kabel"],
+                      ["wireless", "Kabellos"],
+                      ["any", "Egal"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <button
+                      key={v}
+                      role="radio"
+                      aria-checked={state.wirePreference === v}
+                      onClick={() => update((s) => ({ ...s, wirePreference: v }))}
+                      className={`rounded-2xl border-2 p-3 text-sm font-semibold ${state.wirePreference === v ? "border-brand bg-brand/5" : "border-black/10"}`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
           )}
 
-          {state.step === 2 && <AnalysisPanel state={state} update={update} set={set} />}
+          {checking && <AnalysisPanel state={state} update={update} set={set} onFocus={setFocusIds} />}
 
-          {state.step === STEP_AREAS && <AreasPanel plan={state.plan} areas={areas} updatePlan={updatePlan} editor={editor} />}
+          {state.step === STEP_AREAS && !checking && <AreasPanel plan={state.plan} areas={areas} updatePlan={updatePlan} editor={editor} />}
 
-          {state.step > STEP_AREAS && (
+          {state.step === STEP_SLOPE && <SlopePanel state={state} set={set} onShowSpot={showSpot} />}
+
+          {state.step > STEP_MANUFACTURER && (
             <div className="space-y-3">
               <h2 className="text-xl font-bold">{STEPS[state.step]}</h2>
               <p className="rounded-2xl bg-yellow-50 p-4 text-sm">
@@ -488,16 +600,16 @@ export default function Planner() {
 
         <div className="flex items-center gap-3 border-t border-black/5 px-5 py-3">
           {state.step > 0 && (
-            <button onClick={() => set((s) => ({ ...s, step: s.step - 1 }))} className="rounded-xl px-4 py-3 font-medium">
+            <button onClick={back} className="rounded-xl px-4 py-3 font-medium">
               Zurück
             </button>
           )}
           <button
             disabled={!canNext}
-            onClick={() => set((s) => ({ ...s, step: Math.min(s.step + 1, STEPS.length - 1) }))}
+            onClick={next}
             className="ml-auto rounded-xl bg-brand px-6 py-3 font-bold text-white disabled:bg-black/15 disabled:text-black/40"
           >
-            Weiter
+            {checking ? "Weiter zum Anpassen" : "Weiter"}
           </button>
         </div>
         <button onClick={reset} className="pb-3 text-xs text-anthracite-light underline">
