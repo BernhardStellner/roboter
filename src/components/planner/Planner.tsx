@@ -497,14 +497,9 @@ export default function Planner() {
             : state.step === STEP_RECOMMEND
               ? true
               : false;
-  const next = () =>
-    set((s) =>
-      s.step === STEP_AREAS && s.areasPhase === "check" ? { ...s, areasPhase: "edit" } : { ...s, step: Math.min(s.step + 1, STEPS.length - 1), areasPhase: s.step === 0 ? "check" : s.areasPhase },
-    );
-  const back = () =>
-    set((s) =>
-      s.step === STEP_AREAS && s.areasPhase === "edit" ? { ...s, areasPhase: "check" } : { ...s, step: s.step - 1, areasPhase: s.step === STEP_SLOPE ? "edit" : s.areasPhase },
-    );
+  // Im Malmodus gibt es keine Prüf-Phase mehr: „Weiter“ und „Zurück“ wechseln direkt den Schritt
+  const next = () => set((s) => ({ ...s, step: Math.min(s.step + 1, STEPS.length - 1) }));
+  const back = () => set((s) => ({ ...s, step: Math.max(0, s.step - 1) }));
 
   return (
     <div className="relative flex h-dvh flex-col md:flex-row">
