@@ -11,8 +11,14 @@ import Link from "next/link";
 import AddressSearch from "./AddressSearch";
 import AnalysisPanel, { analysisKey, type SlopeHeatmap } from "./AnalysisPanel";
 import { SLOPE_CLASSES } from "@/lib/terrain/slope";
-import AreasPanel, { hint, targetLabel } from "./AreasPanel";
+import { hint, targetLabel } from "./AreasPanel";
 import SlopePanel, { slopeKey } from "./SlopePanel";
+import PaintPanel, { PaintToolbar } from "./PaintPanel";
+import { usePaintEditor, type PaintTool } from "./usePaintEditor";
+import { createGrid, encodeRLE, fillPolygons, MOW, NO_MOW, vectorize, type PaintGrid } from "@/lib/paint/mask";
+import { bboxOf } from "@/lib/geo/suggestions";
+import { ZONE_COLORS } from "@/lib/geo/catalog";
+import { LocalProjection } from "@/lib/geo/projection";
 import { useDrawEditor } from "./useDrawEditor";
 import { MANUFACTURERS, usePlanState, type PlanState } from "./usePlanState";
 
@@ -49,6 +55,9 @@ export default function Planner() {
   const [sheetOpen, setSheetOpen] = useState(true);
   /** Vorschläge, die gerade geprüft werden (animiert hervorgehoben) */
   const [focusIds, setFocusIds] = useState<string[]>([]);
+  const [paintTool, setPaintTool] = useState<PaintTool>("mow");
+  const [paintSize, setPaintSize] = useState(28);
+  const [paintBusy, setPaintBusy] = useState(false);
   const stateRef = useRef<PlanState>(state);
   stateRef.current = state;
 
@@ -136,9 +145,9 @@ export default function Planner() {
   useEffect(() => {
     const m = map.current;
     if (!m || !mapReady) return;
-    const editing = state.step === STEP_AREAS && state.areasPhase === "edit";
+    const editing = state.step === STEP_AREAS;
     (m.getSource("plan") as GeoJSONSource).setData(editing ? EMPTY_FC : planToGeoJSON(state.plan));
-    const a = state.analysis && state.analysis.forKey === analysisKey(state) && state.step === STEP_AREAS && state.areasPhase === "check" ? state.analysis : null;
+    const a = null as PlanState["analysis"]; // Vorschläge werden direkt ins Malraster übernommen
     (m.getSource("suggestions") as GeoJSONSource).setData({
       type: "FeatureCollection",
       features: (a?.suggestions ?? [])
@@ -149,7 +158,9 @@ export default function Planner() {
           geometry: { type: "Polygon", coordinates: sg.polygon.map(closeRing) },
         })),
     });
-    for (const id of ["parcels-fill", "parcels-line"]) m.setLayoutProperty(id, "visibility", editing ? "none" : "visible");
+    // beim Malen nur die Grundstücksgrenze zeigen
+    m.setLayoutProperty("parcels-fill", "visibility", editing ? "none" : "visible");
+    m.setLayoutProperty("parcels-line", "visibility", "visible");
   }, [state, mapReady]);
 
   // Prüfmodus: aktuellen Vorschlag animiert hervorheben und hinzoomen
@@ -245,7 +256,83 @@ export default function Planner() {
   }, [heatmap?.classes, showSlope, mapReady]);
 
   const updatePlan = useCallback((fn: (p: GardenPlan) => GardenPlan) => update((s) => ({ ...s, plan: fn(s.plan) })), [update]);
-  const editor = useDrawEditor({ map: map.current, mapReady, active: state.step === STEP_AREAS && state.areasPhase === "edit", plan: state.plan, updatePlan });
+  const editor = useDrawEditor({ map: map.current, mapReady, active: false, plan: state.plan, updatePlan });
+
+  // ---- Malmodus ----
+  /** Raster → Plan (Zonen und Nicht-mähen-Flächen) und Zustand */
+  const applyGrid = useCallback(
+    (g: PaintGrid) => {
+      const rle = encodeRLE(g.data);
+      paintEditorRef.current?.markEncoded(rle);
+      const v = vectorize(g);
+      update((s) => ({
+        ...s,
+        paint: { origin: g.origin, minX: g.minX, maxY: g.maxY, res: g.res, w: g.w, h: g.h, rle },
+        plan: {
+          ...s.plan,
+          zones: v.zones.map((z, i) => ({ id: `paint-z${i}`, name: i === 0 ? "Hauptfläche" : `Zone ${i + 1}`, color: ZONE_COLORS[i % ZONE_COLORS.length], polygon: z.polygon })),
+          obstacles: v.noMow.map((o, i) => ({ id: `paint-n${i}`, kind: "nicht_maehen" as const, label: "Nicht mähen", polygon: o.polygon, source: "user" as const, confirmed: true })),
+        },
+      }));
+    },
+    [update],
+  );
+  const paintEditor = usePaintEditor({ map: map.current, mapReady, active: state.step === STEP_AREAS, paint: state.paint, tool: paintTool, sizePx: paintSize, onStroke: applyGrid });
+  const paintEditorRef = useRef(paintEditor);
+  paintEditorRef.current = paintEditor;
+
+  /** neues Malraster, auf Wunsch aus Luftbild/Höhenmodell vorgezeichnet */
+  const initPaint = useCallback(
+    async (suggest: boolean) => {
+      const s = stateRef.current;
+      const parcels = s.plan.parcels.map((p) => p.polygon);
+      let bbox: [number, number, number, number] | null = null;
+      if (parcels.length) bbox = bboxOf(parcels, 0);
+      else if (s.address) {
+        const pr = new LocalProjection(s.address.position);
+        const [a, b] = pr.toLonLat([-40, -40]);
+        const [c, d] = pr.toLonLat([40, 40]);
+        bbox = [a, b, c, d];
+      }
+      if (!bbox) return;
+      const g = createGrid(bbox, 8);
+      if (suggest && parcels.length) {
+        setPaintBusy(true);
+        try {
+          const r = await fetch("/api/detect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parcels }) });
+          if (!r.ok) throw new Error(String(r.status));
+          const d = await r.json();
+          const sg = d.suggestions as { type: string; polygon: GardenPlan["zones"][number]["polygon"] }[];
+          fillPolygons(g, sg.filter((x) => x.type === "zone").map((x) => x.polygon), MOW);
+          fillPolygons(g, sg.filter((x) => x.type === "obstacle").map((x) => x.polygon), NO_MOW);
+          if (d.heatmap && d.heatmap.classes.length < 200_000)
+            set((st) => ({ ...st, analysis: { forKey: analysisKey(st), suggestions: d.suggestions, terrain: d.terrain, detection: true, heatmap: d.heatmap } }));
+        } catch {
+          // ohne Erkennung: Grundstück grün vorbelegen
+          fillPolygons(g, parcels, MOW);
+        }
+        setPaintBusy(false);
+      }
+      applyGrid(g);
+    },
+    [applyGrid, set],
+  );
+  // Beim ersten Öffnen automatisch vorzeichnen
+  useEffect(() => {
+    if (loaded && mapReady && state.step === STEP_AREAS && !state.paint && !paintBusy) void initPaint(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, mapReady, state.step, state.paint]);
+  // Malen: Handy-Panel einklappen, Karte auf das Grundstück
+  useEffect(() => {
+    if (state.step !== STEP_AREAS) return;
+    if (window.innerWidth < 768) setSheetOpen(false);
+    const pts = state.plan.parcels.flatMap((p) => p.polygon[0]);
+    if (pts.length && map.current) {
+      const lons = pts.map((p) => p[0]), lats = pts.map((p) => p[1]);
+      map.current.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: window.innerWidth < 768 ? { top: 120, bottom: 120, left: 20, right: 20 } : 60, maxZoom: 20, duration: 600 });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.step, mapReady]);
 
   // Beim Zeichnen auf dem Handy die Karte freigeben; Esc bricht ab
   useEffect(() => {
@@ -355,12 +442,12 @@ export default function Planner() {
     setTimeout(() => setToast(null), 4000);
   }
 
-  const checking = state.step === STEP_AREAS && state.areasPhase === "check";
+  const checking = false;
   const canNext =
     state.step === 0
       ? state.parcelsConfirmed || state.manualMode
       : state.step === STEP_AREAS
-        ? checking || (areas.netMowingM2 > 0 && !editor.target)
+        ? areas.netMowingM2 > 0
         : state.step === STEP_SLOPE
           ? true
           : state.step === STEP_MANUFACTURER
@@ -421,7 +508,12 @@ export default function Planner() {
             <p className="mt-1 text-xs text-white/85">{hint(editor.target, editor.shape)}</p>
           </div>
         )}
-        {heatmap && (
+        {state.step === STEP_AREAS && (
+          <div className="pointer-events-none absolute inset-x-2 bottom-24 z-10 flex justify-center md:bottom-10">
+            <PaintToolbar tool={paintTool} setTool={setPaintTool} size={paintSize} setSize={setPaintSize} areaM2={areas.netMowingM2} onNext={next} />
+          </div>
+        )}
+        {heatmap && state.step !== STEP_AREAS && (
           <div className="absolute bottom-10 left-3 z-10 rounded-xl bg-white p-2 text-xs shadow">
             <label className="flex items-center gap-2 font-medium">
               <input type="checkbox" checked={showSlope} onChange={(e) => setShowSlope(e.target.checked)} className="accent-brand" />
@@ -584,7 +676,7 @@ export default function Planner() {
 
           {checking && <AnalysisPanel state={state} update={update} set={set} onFocus={setFocusIds} />}
 
-          {state.step === STEP_AREAS && !checking && <AreasPanel plan={state.plan} areas={areas} updatePlan={updatePlan} editor={editor} />}
+          {state.step === STEP_AREAS && <PaintPanel areas={areas} busy={paintBusy} hasPaint={Boolean(state.paint)} onSuggest={() => void initPaint(true)} onClear={() => void initPaint(false)} />}
 
           {state.step === STEP_SLOPE && <SlopePanel state={state} set={set} onShowSpot={showSpot} />}
 

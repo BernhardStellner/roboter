@@ -4,6 +4,7 @@ import type { LonLat } from "@/lib/geo/projection";
 import type { GardenPlan } from "@/lib/geo/types";
 import type { Suggestion } from "@/lib/geo/suggestions";
 import type { SlopeStats } from "@/lib/terrain/slope";
+import type { PaintState } from "./usePaintEditor";
 
 export interface TerrainResult {
   stats: SlopeStats;
@@ -47,6 +48,8 @@ export interface PlanState {
   /** im Schritt „Flächen“: erst erkannte Flächen prüfen, dann bearbeiten */
   areasPhase: "check" | "edit";
   slope: SlopeAnalysis | null;
+  /** gemalte Flächen (Grün = mähen, Grau = nicht mähen), Grundlage für Zonen und Hindernisse */
+  paint: PaintState | null;
   address: { label: string; position: LonLat } | null;
   /** leere Liste + noPreference=true → "Keine Präferenz" */
   manufacturers: string[];
@@ -70,6 +73,7 @@ export const EMPTY_STATE: PlanState = {
   step: 0,
   areasPhase: "check",
   slope: null,
+  paint: null,
   address: null,
   manufacturers: [],
   noPreference: false,
