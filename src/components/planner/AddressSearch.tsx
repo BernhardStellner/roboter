@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/local-api";
 import { useEffect, useRef, useState } from "react";
 import type { LonLat } from "@/lib/geo/projection";
 
@@ -32,7 +33,7 @@ export default function AddressSearch({ onSelect, initial }: { onSelect: (h: Hit
       ctrl.current = new AbortController();
       setStatus("loading");
       try {
-        const res = await fetch(`/api/geocode?q=${encodeURIComponent(q.trim())}`, { signal: ctrl.current.signal });
+        const res = await apiFetch(`/api/geocode?q=${encodeURIComponent(q.trim())}`, { signal: ctrl.current.signal });
         if (!res.ok) throw new Error(String(res.status));
         const json = await res.json();
         setHits(json.data);

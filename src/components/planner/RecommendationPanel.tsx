@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/local-api";
 import { useEffect, useMemo } from "react";
 import type { AreaResult } from "@/lib/geo/area";
 import { formatEUR } from "@/lib/pricing/estimate";
@@ -62,7 +63,7 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
   const pos = travelTarget(state);
   useEffect(() => {
     if (!pos || state.travel?.forPos === pos.join(",")) return;
-    fetch(`/api/route?lon=${pos[0]}&lat=${pos[1]}`)
+    apiFetch(`/api/route?lon=${pos[0]}&lat=${pos[1]}`)
       .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
       .then((d) => set((s) => ({ ...s, travel: { forPos: pos.join(","), result: d.travel as TravelCostResult } })))
       .catch(() => set((s) => ({ ...s, travel: { forPos: pos.join(","), result: { status: "pending", reason: "routing_unavailable" } as TravelCostResult } })));

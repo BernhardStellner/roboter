@@ -1,4 +1,3 @@
-import "server-only";
 import type { LonLat } from "@/lib/geo/projection";
 import { ProviderUnavailableError, type GeocodeHit, type GeocodingProvider, type ProviderResult } from "./types";
 
@@ -27,7 +26,7 @@ export class PhotonGeocodingProvider implements GeocodingProvider {
     }
     let json: { features?: { geometry: { coordinates: [number, number] }; properties: Record<string, string> }[] };
     try {
-      const res = await fetch(`${this.baseUrl}/api/?${p}`, { signal: AbortSignal.timeout(6_000), headers: { "User-Agent": "roth-gartenplaner/0.1" } });
+      const res = await fetch(`${this.baseUrl}/api/?${p}`, { signal: AbortSignal.timeout(6_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       json = await res.json();
     } catch (e) {

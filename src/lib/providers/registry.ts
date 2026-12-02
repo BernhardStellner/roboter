@@ -1,4 +1,3 @@
-import "server-only";
 import { BevAlsDtmProvider } from "./bev-elevation";
 import { BevDkmWmsParcelProvider } from "./bev-parcels";
 import { BevDkmLandUseProvider } from "./bev-landuse";

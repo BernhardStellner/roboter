@@ -1,4 +1,6 @@
 "use client";
+import BrandLogo from "@/components/BrandLogo";
+import { apiFetch } from "@/lib/local-api";
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { basemapProvider } from "@/lib/providers/basemap";
@@ -349,7 +351,7 @@ export default function Planner() {
       if (suggest && parcels.length) {
         setPaintBusy(true);
         try {
-          const r = await fetch("/api/detect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parcels }) });
+          const r = await apiFetch("/api/detect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parcels }) });
           if (!r.ok) throw new Error(String(r.status));
           const d = await r.json();
           const sg = d.suggestions as { type: string; polygon: GardenPlan["zones"][number]["polygon"] }[];
@@ -404,7 +406,7 @@ export default function Planner() {
     async (pos: LonLat) => {
       setParcelStatus("loading");
       try {
-        const res = await fetch(`/api/parcels?lon=${pos[0]}&lat=${pos[1]}`);
+        const res = await apiFetch(`/api/parcels?lon=${pos[0]}&lat=${pos[1]}`);
         if (!res.ok) throw new Error(String(res.status));
         const json = await res.json();
         const hit = json.data[0];
@@ -608,8 +610,7 @@ export default function Planner() {
         {!productStage && <button className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-black/20 md:hidden" aria-label="Bereich ein- oder ausklappen" onClick={() => setSheetOpen((o) => !o)} />}
         <div className={`flex items-center justify-between gap-3 px-5 pt-2 md:pt-4 ${productStage ? "mx-auto w-full max-w-3xl max-md:pt-4" : ""}`}>
           <Link href="/" className="hidden md:block" aria-label="Zur Startseite">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/brand/logo" alt="ROTH powered by LET'S DOIT" className="h-10 w-auto" />
+            <BrandLogo className="h-10 w-auto" />
           </Link>
           <p className="text-xs text-anthracite-light md:hidden">
             Schritt {state.step + 1} von {STEPS.length}: <strong className="text-anthracite">{STEPS[state.step]}</strong>

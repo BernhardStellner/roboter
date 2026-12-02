@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/local-api";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ZONE_COLORS } from "@/lib/geo/catalog";
 import { bboxOf, buildSuggestions, type Suggestion } from "@/lib/geo/suggestions";
@@ -98,9 +99,9 @@ export default function AnalysisPanel({ state, update, set, onFocus }: Props) {
     const radius = Math.min(160, Math.max(20, Math.ceil(Math.hypot(hx, hy))));
     const [lu, el] = await Promise.allSettled([
       parcels.length
-        ? fetch(`/api/landuse?lon=${center[0]}&lat=${center[1]}&radius=${radius}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        ? apiFetch(`/api/landuse?lon=${center[0]}&lat=${center[1]}&radius=${radius}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
         : Promise.resolve({ data: [] }),
-      fetch(`/api/elevation?minLon=${bbox[0]}&minLat=${bbox[1]}&maxLon=${bbox[2]}&maxLat=${bbox[3]}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
+      apiFetch(`/api/elevation?minLon=${bbox[0]}&minLat=${bbox[1]}&maxLon=${bbox[2]}&maxLat=${bbox[3]}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
     ]);
     return {
       suggestions: lu.status === "fulfilled" ? buildSuggestions(parcels, lu.value.data) : [],
@@ -128,7 +129,7 @@ export default function AnalysisPanel({ state, update, set, onFocus }: Props) {
     let result: Omit<AnalysisState, "forKey"> | null = null;
     if (parcels.length) {
       try {
-        const r = await fetch("/api/detect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parcels }) });
+        const r = await apiFetch("/api/detect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parcels }) });
         if (r.ok) {
           const d = await r.json();
           // Große Heatmaps nicht im Browser-Speicher ablegen

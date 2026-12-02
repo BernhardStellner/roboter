@@ -1,0 +1,53 @@
+import { DEFAULT_INSTALLATION, type InstallationConfig } from "@/lib/pricing/installation";
+import { DEFAULT_TRAVEL_CONFIG, type TravelPricingConfig } from "@/lib/pricing/travel";
+import type { Product } from "@/lib/products/types";
+
+/** Von ROTH im Admin gepflegte Einstellungen (liegen als /daten/einstellungen.json auf dem Webspace) */
+export interface AdminSettings {
+  installation: InstallationConfig;
+  travel: TravelPricingConfig;
+  /** Grundreserve auf die Mähfläche in % (mindestens 25) */
+  reserveBasePercent: number;
+  /** hochgeladenes Logo, z. B. "/daten/logo.png?v=…"; leer = Standardlogo */
+  logo?: string | null;
+}
+
+export const DEFAULT_SETTINGS: AdminSettings = {
+  installation: DEFAULT_INSTALLATION,
+  travel: DEFAULT_TRAVEL_CONFIG,
+  reserveBasePercent: 25,
+  logo: null,
+};
+
+export function normalizeSettings(s: Partial<AdminSettings> | null | undefined): AdminSettings {
+  return {
+    installation: { ...DEFAULT_SETTINGS.installation, ...s?.installation },
+    travel: { ...DEFAULT_SETTINGS.travel, ...s?.travel },
+    reserveBasePercent: Math.max(25, s?.reserveBasePercent ?? DEFAULT_SETTINGS.reserveBasePercent),
+    logo: typeof s?.logo === "string" && s.logo.startsWith("/daten/") ? s.logo : null,
+  };
+}
+
+/** Von ROTH änderbare Felder eines Produkts */
+export const EDITABLE_FIELDS = [
+  "active",
+  "salesPriority",
+  "salesMode",
+  "priceCents",
+  "installationCents",
+  "articleNumber",
+  "areaPerHourM2",
+  "maxSlopePercent",
+  "maxEdgeSlopePercent",
+] as const;
+export type ProductOverride = Partial<Pick<Product, (typeof EDITABLE_FIELDS)[number]>> & {
+  /** hochgeladenes Foto, z. B. "/daten/bilder/<id>.jpg?v=…" */
+  image?: string | null;
+  imageCredit?: string | null;
+};
+
+/** Inhalt von /daten/produkte.json */
+export interface ProductData {
+  overrides: Record<string, ProductOverride>;
+  custom: Product[];
+}

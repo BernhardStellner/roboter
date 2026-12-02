@@ -7,7 +7,6 @@ Legende: ✅ fertig und getestet · 🟡 teilweise · ⏳ offen · 🔑 braucht 
 - ✅ Entwicklungsumgebung analysiert (kein bestehendes Repository vorhanden)
 - ✅ Geodatenquellen recherchiert und praktisch getestet → `DATA_SOURCES.md`
 - ✅ Architektur festgelegt → `ARCHITECTURE.md`
-- ✅ Datenbankschema + Migration + Seed, getestet auf PostgreSQL 16/PostGIS 3 (Rauchtest grün)
 - ✅ Landingpage (H1, Subheadline, CTA laut Vorgabe, Ablauf, Vorteile, FAQ, strukturierte Daten, robots/sitemap)
 - ✅ Kartenintegration: Luftbild/Karte umschaltbar, Adresssuche mit Autocomplete, Standortbestimmung,
   Grundstück per Antippen aus dem Kataster (mehrere wählbar), Flächenanzeige, Bestätigung, manueller Modus
@@ -21,7 +20,7 @@ Legende: ✅ fertig und getestet · 🟡 teilweise · ⏳ offen · 🔑 braucht 
 
 - ✅ Keine Kunden- und Projektdaten speichern; Anfrage als Mail mit PDF (Muster Biegekonfigurator)
 - ✅ Datenbank auf Stammdaten verschlankt (`db/`), kein Supabase, kein Vercel
-- ✅ Hosting-Ziel World4you vServer mit Docker
+- ✅ Hosting-Ziel: statische Seite + PHP-Admin auf World4you-Webspace (FTP), Entscheidung 2026-12-02
 - ✅ ROTH-Logo eingebunden (austauschbar über `/brand/logo`), CI-Farben Petrol/Orange
 
 ## Phase 2 – Gartenplanung
@@ -50,13 +49,13 @@ Legende: ✅ fertig und getestet · 🟡 teilweise · ⏳ offen · 🔑 braucht 
 - ⏳ Mähbahnen (systematisch, parallel, zonenbasiert) und Zufallsnavigation als Animation, Steuerung 1×/5×/20×/100×
 - ⏳ Zeitmodell mit Bandbreiten, Ladezyklen
 - ⏳ Installationspreise je Modell, Zubehör, Gesamtkalkulation aus DB-Regeln
-- ⏳ Produktiv-Routing: OSRM-Container mit Österreich-Daten auf dem vServer
+- ⏳ Anfahrt: öffentliche OSRM-Demo; bei Bedarf später eigener Dienst
 
 ## Phase 5 – Anfrage
 
 - ⏳ Anfrageformular mit Einwilligung, Anfragenummer im Browser
 - ⏳ PDF im Browser (Plan, Kennzahlen, Empfehlung, Kostenschätzung)
-- ⏳ `/api/anfrage`: Mail mit Datentabelle und PDF an office@roth-wt.com über World4you-SMTP, nichts wird gespeichert 🔑 SMTP-Zugang
+- ✅ Anfrage: Mail mit Datentabelle und PDF an garten@roth-wt.com über formsubmit.co (wie Biegekonfigurator), nichts wird gespeichert 🔑 einmalige Bestätigung der formsubmit-Mail
 - ⏳ Erfolgsseite mit „PDF für meine Unterlagen“, bei Fehler PDF speichern und Mailprogramm öffnen
 - ❓ Kopie an den Kunden (derzeit nein)
 
@@ -64,14 +63,13 @@ Legende: ✅ fertig und getestet · 🟡 teilweise · ⏳ offen · 🔑 braucht 
 
 - ⏳ E2E-Tests (Playwright) für die 12 Abnahmeszenarien
 - ⏳ Sicherheitsprüfung, Performance, Mobile-Tests
-- ⏳ Docker Compose (app, db, osrm), Backups, Deployment-Anleitung
-- 🔑 World4you vServer bestellen, Domain roboter.roth-wt.com (DNS-Eintrag)
+- ✅ FTP-Anleitung im README
+- 🔑 Subdomain roboter.roth-wt.com im World4you-Kundenbereich anlegen, Inhalt von out/ hochladen
 - 🔑 Rechtstexte (Datenschutz, Impressum, Einwilligung) juristisch prüfen lassen
 - 🔑 Freigaben für Herstellerlogos/Produktbilder
 
 ## Bekannte Einschränkungen
 
 - Photon-Adresssuche kann gleichnamige Straßen in Nachbarorten zuerst liefern (siehe DATA_SOURCES.md). Abhilfe: BEV-Adressregister importieren.
-- Rate-Limit pro Server-Instanz im Speicher (ausreichend für einen vServer).
 - Der Editor bearbeitet nur den Außenring eines Polygons (Terra Draw kennt keine Löcher).
 - Geländekennzahlen gelten derzeit für den Grundstücksausschnitt, nicht je Mähzone.

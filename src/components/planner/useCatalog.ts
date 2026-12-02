@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/local-api";
 import { useEffect, useMemo, useState } from "react";
 import { setInstallationConfig, type InstallationConfig } from "@/lib/pricing/installation";
 import type { Product } from "@/lib/products/types";
@@ -14,7 +15,7 @@ export function useCatalog() {
   const [data, setData] = useState<{ products: Product[]; settings: PublicSettings | null } | null>(null);
   useEffect(() => {
     let alive = true;
-    fetch("/api/products")
+    apiFetch("/api/products")
       .then((r) => r.json())
       .then((d) => {
         setInstallationConfig(d.settings?.installation);

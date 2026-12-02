@@ -1,4 +1,5 @@
 "use client";
+import { apiFetch } from "@/lib/local-api";
 import { useCallback, useEffect, useState } from "react";
 import type { LonLat } from "@/lib/geo/projection";
 import { TerrainSummary } from "./AnalysisPanel";
@@ -33,7 +34,7 @@ export default function SlopePanel({ state, set, onShowSpot }: Props) {
     setStatus("running");
     try {
       const obstacles = state.plan.obstacles.filter((x) => x.confirmed || x.source === "user" || x.source === "staff").map((o) => o.polygon);
-      const r = await fetch("/api/slope", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ zones: state.plan.zones.map((z) => z.polygon), obstacles }) });
+      const r = await apiFetch("/api/slope", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ zones: state.plan.zones.map((z) => z.polygon), obstacles }) });
       if (!r.ok) throw new Error(String(r.status));
       const d = await r.json();
       const result: SlopeAnalysis = {

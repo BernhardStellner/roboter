@@ -1,3 +1,4 @@
+import BrandLogo from "@/components/BrandLogo";
 import Link from "next/link";
 import { COMPANY } from "@/lib/config/company";
 
@@ -55,9 +56,8 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="border-b border-black/5">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          {/* Logo: vom Kunden bereitgestellt; austauschbar über den Admin-Bereich (Route /brand/logo) */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo" alt="ROTH powered by LET'S DOIT" width={160} height={100} className="h-14 w-auto md:h-16" />
+          {/* Logo: vom Kunden bereitgestellt; austauschbar im Admin-Bereich unter „Logo“ */}
+          <BrandLogo width={160} height={100} className="h-14 w-auto md:h-16" />
           <a href={COMPANY.website} className="text-sm underline-offset-4 hover:underline">
             Zur ROTH-Website
           </a>

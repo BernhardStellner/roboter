@@ -1,4 +1,3 @@
-import "server-only";
 import { fromUrl, type GeoTIFF } from "geotiff";
 import proj4 from "proj4";
 import { ProviderUnavailableError, type ElevationProvider, type ElevationWindow, type ProviderResult } from "./types";

@@ -2,6 +2,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { COMPANY } from "@/lib/config/company";
+import { DEFAULT_LOGO, useLogoSrc } from "@/components/BrandLogo";
 import type { AreaResult } from "@/lib/geo/area";
 import { obstacleMeta } from "@/lib/geo/catalog";
 import { buildInquiryPdf, inquiryNumber, type InquiryPdfData } from "@/lib/pdf/inquiry-pdf";
@@ -31,6 +32,7 @@ type Status = { kind: "idle" } | { kind: "working"; text: string } | { kind: "se
 
 export default function InquiryPanel({ state, areas, captureMap }: Props) {
   const { products, rules } = useCatalog();
+  const logoSrc = useLogoSrc();
   const [form, setForm] = useState({ name: "", email: "", phone: "", message: "", address: state.address?.label ?? "", consent: false, website: "" });
   const [status, setStatus] = useState<Status>({ kind: "idle" });
   const [touched, setTouched] = useState(false);
@@ -49,7 +51,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
     const sl = state.slope?.forKey === slopeKey(state) ? state.slope : null;
     const plan = await captureMap("plan");
     const slopeImg = sl?.heatmap ? await captureMap("slope") : null;
-    const logo = await toDataUrl("/brand/logo");
+    const logo = (await toDataUrl(logoSrc)) ?? (await toDataUrl(DEFAULT_LOGO));
 
     const all = [rec.primary, ...rec.alternatives, ...rec.restricted];
     const chosenE = all.find((e) => e?.product.id === state.selectedProductId) ?? rec.primary ?? null;
@@ -138,31 +140,35 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
     const pdf = await buildInquiryPdf(data);
 
     setStatus({ kind: "working", text: "Anfrage wird gesendet …" });
+    // Versand wie beim Biegekonfigurator: formsubmit.co leitet die Anfrage samt PDF per E-Mail an ROTH weiter.
+    // Auf unserem Webspace wird nichts gespeichert.
+    if (form.website) return setStatus({ kind: "sent", number, pdf }); // Honeypot: Bots bekommen „Danke“, es wird nichts gesendet
+    const rows: [string, string][] = [
+      ["Anfrage-Nr.", number],
+      ["Name", data.customer.name],
+      ["E-Mail", data.customer.email],
+      ["Telefon", form.phone.trim() || "–"],
+      ["Installationsadresse", data.address],
+      ["Nachricht", form.message.trim() || "–"],
+      ["Mähfläche", `${fmt0.format(areas.netMowingM2)} m²`],
+      ["Steigung", sl ? `bis ${fmt0.format(sl.terrain.stats.p95Percent)} % (einzeln ${fmt0.format(sl.terrain.stats.maxPlausiblePercent)} %)` : "unbekannt"],
+      ["Bewertung", `${{ green: "Grün", yellow: "Gelb", red: "Rot" }[rec.risk]} – ${rec.riskText}`],
+      ["Modell", data.recommendation.chosen?.name ?? "keines passend"],
+      ["Wünsche", wishes.join(", ") || "–"],
+      ...estimate.map((e): [string, string] => [e.label, e.value]),
+      ["Einwilligung Datenverarbeitung", "ja"],
+    ];
     const fd = new FormData();
-    fd.set("number", number);
-    fd.set("name", data.customer.name);
-    fd.set("email", data.customer.email);
-    fd.set("phone", form.phone.trim());
-    fd.set("message", form.message.trim());
-    fd.set("address", data.address);
-    fd.set("consent", "true");
-    fd.set("website", form.website);
-    fd.set(
-      "summary",
-      JSON.stringify([
-        ["Mähfläche", `${fmt0.format(areas.netMowingM2)} m²`],
-        ["Steigung", sl ? `bis ${fmt0.format(sl.terrain.stats.p95Percent)} % (einzeln ${fmt0.format(sl.terrain.stats.maxPlausiblePercent)} %)` : "unbekannt"],
-        ["Bewertung", `${{ green: "Grün", yellow: "Gelb", red: "Rot" }[rec.risk]} – ${rec.riskText}`],
-        ["Modell", data.recommendation.chosen?.name ?? "keines passend"],
-        ["Wünsche", wishes.join(", ")],
-        ...estimate.map((e) => [e.label, e.value]),
-      ]),
-    );
-    fd.set("pdf", pdf, `Maehroboter-Planung-${number}.pdf`);
+    for (const [k, v] of rows) fd.append(k, v);
+    fd.append("_subject", `Mähroboter-Anfrage ${number} – ${data.customer.name}`);
+    fd.append("_replyto", data.customer.email);
+    fd.append("_template", "table");
+    fd.append("_captcha", "false");
+    fd.append("attachment", new File([pdf], `Maehroboter-Planung-${number}.pdf`, { type: "application/pdf" }));
     try {
-      const r = await fetch("/api/anfrage", { method: "POST", body: fd });
-      if (r.ok) setStatus({ kind: "sent", number, pdf });
-      else setStatus({ kind: "fallback", number, pdf, reason: r.status === 503 ? "unconfigured" : "failed" });
+      // no-cors: Antwort ist nicht lesbar; ein Netzwerkfehler landet im catch
+      await fetch(`https://formsubmit.co/${COMPANY.inquiryEmail}`, { method: "POST", body: fd, mode: "no-cors" });
+      setStatus({ kind: "sent", number, pdf });
     } catch {
       setStatus({ kind: "fallback", number, pdf, reason: "offline" });
     }
@@ -173,7 +179,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
       <div className="space-y-4">
         <h2 className="text-xl font-bold">Vielen Dank!</h2>
         <p className="rounded-2xl bg-lawn-light p-4 text-sm">
-          Ihre Anfrage <strong>{status.number}</strong> ist bei uns angekommen. Wir melden uns in Kürze bei Ihnen.
+          Ihre Anfrage <strong>{status.number}</strong> wurde an uns gesendet. Wir melden uns in Kürze bei Ihnen.
         </p>
         <button onClick={() => download(status.pdf, status.number)} className="w-full rounded-xl bg-brand px-4 py-3 font-bold text-white">
           PDF für meine Unterlagen
@@ -188,8 +194,8 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
         <h2 className="text-xl font-bold">Fast geschafft</h2>
         <p className="rounded-2xl bg-yellow-50 p-4 text-sm">
           Der automatische Versand hat gerade nicht geklappt. Bitte speichern Sie das PDF und senden Sie es per E-Mail an{" "}
-          <a className="underline" href={`mailto:${COMPANY.email}`}>
-            {COMPANY.email}
+          <a className="underline" href={`mailto:${COMPANY.inquiryEmail}`}>
+            {COMPANY.inquiryEmail}
           </a>
           .
         </p>
@@ -197,7 +203,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
           1. PDF speichern
         </button>
         <a
-          href={`mailto:${COMPANY.email}?subject=${encodeURIComponent(`Mähroboter-Anfrage ${status.number}`)}&body=${encodeURIComponent(`Guten Tag,\n\nanbei meine Planung ${status.number} (PDF bitte anhängen).\n\n${form.name}\n${form.phone}`)}`}
+          href={`mailto:${COMPANY.inquiryEmail}?subject=${encodeURIComponent(`Mähroboter-Anfrage ${status.number}`)}&body=${encodeURIComponent(`Guten Tag,\n\nanbei meine Planung ${status.number} (PDF bitte anhängen).\n\n${form.name}\n${form.phone}`)}`}
           className="block w-full rounded-xl border-2 border-brand px-4 py-3 text-center font-bold text-brand"
         >
           2. E-Mail-Programm öffnen

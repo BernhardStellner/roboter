@@ -1,12 +1,13 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import BrandLogo, { DEFAULT_LOGO } from "@/components/BrandLogo";
+import { toCsv, parseCsv } from "@/lib/admin/csv";
+import { addCustomProduct, adminCall, downloadText, saveProductPatches, saveSettings, uploadImage } from "@/lib/admin/client";
+import type { AdminSettings } from "@/lib/admin/types";
 import type { Product } from "@/lib/products/types";
+import { loadSiteData } from "@/lib/site-data";
 
-type Settings = {
-  installation: { minutes: number; centsPerMinute: number };
-  travel: { ratePerKmCents: number; minimumCents: number; maxOneWayKm: number | null; rounding: "cent" | "10cent" | "50cent" | "euro"; kmRounding: "none" | "ceil_0_1" | "ceil_1"; freeTravel: boolean };
-  reserveBasePercent: number;
-};
+type Settings = AdminSettings;
 type Row = Pick<Product, "id" | "active" | "salesPriority" | "salesMode" | "priceCents" | "installationCents" | "articleNumber" | "areaPerHourM2" | "maxSlopePercent" | "maxEdgeSlopePercent">;
 type Tab = "produkte" | "preise" | "logo" | "import";
 
@@ -27,13 +28,6 @@ const fromEur = (s: string): number | null => {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
 };
 
-async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(url, init);
-  const d = await r.json().catch(() => ({}));
-  if (r.status === 401) location.reload();
-  if (!r.ok) throw new Error(d.error ?? `Fehler ${r.status}`);
-  return d as T;
-}
 
 export default function AdminApp() {
   const [tab, setTab] = useState<Tab>("produkte");
@@ -47,8 +41,7 @@ export default function AdminApp() {
     <main className="min-h-dvh bg-surface">
       <header className="sticky top-0 z-10 border-b border-black/5 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo" alt="ROTH powered by LET'S DOIT" className="h-9 w-auto" />
+          <BrandLogo className="h-9 w-auto" />
           <h1 className="font-bold">Admin</h1>
           <nav className="order-last flex w-full gap-1 overflow-x-auto md:order-none md:ml-6 md:w-auto">
             {(
@@ -69,7 +62,7 @@ export default function AdminApp() {
           </a>
           <button
             onClick={async () => {
-              await fetch("/api/admin/logout", { method: "POST" });
+              await adminCall("logout", {}).catch(() => {});
               location.reload();
             }}
             className="rounded-lg border border-black/15 px-3 py-1.5 text-sm"
@@ -103,7 +96,7 @@ function ProductsTab({ flash }: { flash: Flash }) {
   const [adding, setAdding] = useState(false);
   const [imgV, setImgV] = useState(0);
 
-  const load = useCallback(() => api<{ products: Product[] }>("/api/admin/products").then((d) => setProducts(d.products)), []);
+  const load = useCallback(() => loadSiteData(true).then((d) => setProducts(d.products)), []);
   useEffect(() => {
     load().catch((e) => flash(false, e.message));
   }, [load, flash]);
@@ -119,12 +112,7 @@ function ProductsTab({ flash }: { flash: Flash }) {
 
   async function save() {
     try {
-      const d = await api<{ products: Product[] }>("/api/admin/products", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(Object.entries(edits).map(([id, e]) => ({ id, ...e }))),
-      });
-      setProducts(d.products);
+      setProducts(await saveProductPatches(Object.entries(edits).map(([id, e]) => ({ id, ...e }))));
       setEdits({});
       flash(true, `${dirty} Produkt(e) gespeichert.`);
     } catch (e) {
@@ -133,12 +121,8 @@ function ProductsTab({ flash }: { flash: Flash }) {
   }
 
   async function upload(id: string, file: File) {
-    const fd = new FormData();
-    fd.set("kind", "product");
-    fd.set("id", id);
-    fd.set("file", file);
     try {
-      await api("/api/admin/upload", { method: "POST", body: fd });
+      await uploadImage("product", file, id);
       await load();
       setImgV((v) => v + 1);
       flash(true, "Foto gespeichert.");
@@ -314,19 +298,15 @@ function NewProductForm({ flash, onDone }: { flash: Flash; onDone: () => void })
     const navigation = (Object.keys(f.nav) as (keyof typeof f.nav)[]).filter((k) => f.nav[k]);
     if (!navigation.length) return flash(false, "Bitte mindestens eine Navigationsart wählen.");
     try {
-      await api("/api/admin/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          manufacturer: f.manufacturer.trim(),
-          model: f.model.trim(),
-          navigation,
-          maxAreaM2: f.area ? Math.round(Number(f.area)) : null,
-          maxSlopePercent: f.slope ? Number(f.slope.replace(",", ".")) : null,
-          priceCents: fromEur(f.price),
-          articleNumber: f.article.trim() || null,
-          sourceUrl: f.source.trim() || null,
-        }),
+      await addCustomProduct({
+        manufacturer: f.manufacturer.trim(),
+        model: f.model.trim(),
+        navigation,
+        maxAreaM2: f.area ? Math.round(Number(f.area)) : null,
+        maxSlopePercent: f.slope ? Number(f.slope.replace(",", ".")) : null,
+        priceCents: fromEur(f.price),
+        articleNumber: f.article.trim() || null,
+        sourceUrl: f.source.trim() || null,
       });
       flash(true, "Produkt angelegt.");
       onDone();
@@ -390,8 +370,8 @@ function NewProductForm({ flash, onDone }: { flash: Flash; onDone: () => void })
 function SettingsTab({ flash }: { flash: Flash }) {
   const [s, setS] = useState<Settings | null>(null);
   useEffect(() => {
-    api<Settings>("/api/admin/settings")
-      .then(setS)
+    loadSiteData(true)
+      .then((d) => setS(d.settings))
       .catch((e) => flash(false, e.message));
   }, [flash]);
   if (!s) return <p>Lade Einstellungen …</p>;
@@ -399,7 +379,7 @@ function SettingsTab({ flash }: { flash: Flash }) {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     try {
-      setS(await api<Settings>("/api/admin/settings", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(s) }));
+      setS(await saveSettings(s!));
       flash(true, "Preisregeln gespeichert.");
     } catch (err) {
       flash(false, (err as Error).message);
@@ -496,24 +476,27 @@ const showVal = (k: string, v: unknown) =>
   k.endsWith("Cents") ? (v == null ? "leer" : (Number(v) / 100).toLocaleString("de-AT", { style: "currency", currency: "EUR" })) : typeof v === "boolean" ? (v ? "ja" : "nein") : String(v ?? "leer");
 
 function ImportTab({ flash }: { flash: Flash }) {
-  const [csv, setCsv] = useState<string | null>(null);
   const [preview, setPreview] = useState<{ changes: Change[]; errors: string[] } | null>(null);
 
   async function check(text: string) {
-    setCsv(text);
-    try {
-      setPreview(await api("/api/admin/import?dryRun=1", { method: "POST", headers: { "Content-Type": "text/csv" }, body: text }));
-    } catch (e) {
-      flash(false, (e as Error).message);
-    }
+    const { products } = await loadSiteData(true);
+    const { patches, errors } = parseCsv(text, new Set(products.map((p) => p.id)));
+    const byId = new Map(products.map((p) => [p.id, p]));
+    const changes = patches
+      .map(({ id, ...fields }) => {
+        const cur = byId.get(id)!;
+        const diff = Object.fromEntries(Object.entries(fields).filter(([k, v]) => (cur as unknown as Record<string, unknown>)[k] !== v));
+        return { id, name: `${cur.manufacturer} ${cur.model}`, diff };
+      })
+      .filter((c) => Object.keys(c.diff).length);
+    setPreview({ changes, errors });
   }
   async function apply() {
-    if (!csv) return;
+    if (!preview) return;
     try {
-      const d = await api<{ changes: Change[] }>("/api/admin/import", { method: "POST", headers: { "Content-Type": "text/csv" }, body: csv });
-      flash(true, `${d.changes.length} Produkt(e) aktualisiert.`);
+      await saveProductPatches(preview.changes.map((c) => ({ id: c.id, ...c.diff })));
+      flash(true, `${preview.changes.length} Produkt(e) aktualisiert.`);
       setPreview(null);
-      setCsv(null);
     } catch (e) {
       flash(false, (e as Error).message);
     }
@@ -523,9 +506,12 @@ function ImportTab({ flash }: { flash: Flash }) {
       <div className="rounded-2xl bg-white p-5 shadow-sm">
         <h3 className="text-lg font-bold">1. Preisliste herunterladen</h3>
         <p className="mt-1 text-sm text-anthracite-light">Die CSV-Datei öffnet sich in Excel. Preise, Artikelnummern, aktiv (ja/nein), Verkauf und Priorität ändern, Spalte „id“ nicht verändern.</p>
-        <a href="/api/admin/export" className="mt-4 inline-block rounded-xl bg-brand px-5 py-2.5 font-bold text-white">
+        <button
+          onClick={async () => downloadText(`roth-maehroboter-preise-${new Date().toISOString().slice(0, 10)}.csv`, toCsv((await loadSiteData(true)).products))}
+          className="mt-4 inline-block rounded-xl bg-brand px-5 py-2.5 font-bold text-white"
+        >
           Preisliste (CSV) herunterladen
-        </a>
+        </button>
       </div>
       <div className="rounded-2xl bg-white p-5 shadow-sm">
         <h3 className="text-lg font-bold">2. Geänderte Datei hochladen</h3>
@@ -568,14 +554,13 @@ function ImportTab({ flash }: { flash: Flash }) {
 
 // ---------------- Logo ----------------
 function LogoTab({ flash }: { flash: Flash }) {
-  const [v, setV] = useState(0);
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    loadSiteData(true).then((d) => setSrc(d.settings.logo ?? DEFAULT_LOGO));
+  }, []);
   async function upload(file: File) {
-    const fd = new FormData();
-    fd.set("kind", "logo");
-    fd.set("file", file);
     try {
-      await api("/api/admin/upload", { method: "POST", body: fd });
-      setV((x) => x + 1);
+      setSrc(await uploadImage("logo", file));
       flash(true, "Logo gespeichert. Es erscheint sofort im Planer und im PDF.");
     } catch (e) {
       flash(false, (e as Error).message);
@@ -584,14 +569,14 @@ function LogoTab({ flash }: { flash: Flash }) {
   return (
     <section className="max-w-xl rounded-2xl bg-white p-5 shadow-sm">
       <h3 className="text-lg font-bold">Logo</h3>
-      <p className="mt-1 text-sm text-anthracite-light">Erscheint im Planer, auf der Startseite und im PDF. PNG, JPG, WebP oder SVG, höchstens 5 MB.</p>
+      <p className="mt-1 text-sm text-anthracite-light">Erscheint im Planer, auf der Startseite und im PDF. PNG, JPG oder WebP, höchstens 5 MB. Am besten PNG mit transparentem Hintergrund.</p>
       <div className="mt-4 grid h-32 place-items-center rounded-xl bg-surface p-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/brand/logo?v=${v}`} alt="Aktuelles Logo" className="max-h-full w-auto" />
+        {src && <img src={src} alt="Aktuelles Logo" className="max-h-full w-auto" />}
       </div>
       <label className="mt-4 inline-block cursor-pointer rounded-xl bg-brand px-5 py-2.5 font-bold text-white">
         Neues Logo hochladen
-        <input type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+        <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
       </label>
     </section>
   );

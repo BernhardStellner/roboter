@@ -1,4 +1,3 @@
-import "server-only";
 import proj4 from "proj4";
 import type { LonLat } from "@/lib/geo/projection";
 import type { PolygonCoords } from "@/lib/geo/types";
