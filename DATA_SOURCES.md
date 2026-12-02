@@ -11,7 +11,7 @@ Wo etwas nicht geprüft werden konnte, steht das ausdrücklich dabei.
 | Luftbild (Orthofoto) | basemap.at `bmaporthofoto30cm` (WMTS) | ✅ verifiziert, Zoom 0–19 | CC BY 4.0, „Datenquelle: basemap.at“ mit Link | `src/lib/providers/basemap.ts` |
 | Straßenkarte | basemap.at `geolandbasemap` (WMTS) | ✅ verifiziert | CC BY 4.0 (wie oben) | `basemap.ts` |
 | Grundstücksgrenzen | BEV Digitale Katastralmappe, WMS `BEVdataKAT` (GetFeatureInfo) | ✅ verifiziert | CC BY 4.0 (laut BEV-Metadaten) | `src/lib/providers/bev-parcels.ts` |
-| Nutzungsflächen (u. a. Gebäude) | BEV WMS Layer `DKM_NFL` | ✅ abrufbar, Codes noch zuzuordnen | CC BY 4.0 | Phase 2 |
+| Nutzungsflächen (u. a. Gebäude, Gärten) | BEV WMS Layer `DKM_NFL` | ✅ verifiziert, Nutzungscodes zugeordnet | CC BY 4.0 | `src/lib/providers/bev-landuse.ts` |
 | Geländehöhe (DGM 1 m) | BEV ALS-Höhenraster DTM, Cloud-Optimized GeoTIFF | ✅ verifiziert, Stichtag 15.09.2025 | CC BY 4.0 | `src/lib/providers/bev-elevation.ts` |
 | Geländehöhe Ersatz (10 m) | Land NÖ OGD „Digitales Geländemodell – 10m“ | 📄 laut OGD-Liste vorhanden, nicht heruntergeladen | Quellenangabe „NÖGIS, Land NÖ“ | Fallback, Phase 3 |
 | Adresssuche (Entwicklung) | Photon (photon.komoot.io), OSM-Daten | ✅ verifiziert | ODbL; öffentlicher Server nur für faire Nutzung | `src/lib/providers/geocoding.ts` |
@@ -44,6 +44,7 @@ Wo etwas nicht geprüft werden konnte, steht das ausdrücklich dabei.
   Getestet am Firmenstandort: KG 21194, Gst. 629/1, 45 Stützpunkte, Fläche ca. 14 578 m².
 - Wichtig: In **EPSG:3857 abfragen**. In EPSG:4326 rundet der Server die Koordinaten auf drei Nachkommastellen (~100 m) – unbrauchbar.
 - Mit `BUFFER` (GeoServer-Parameter) und `FEATURE_COUNT` lassen sich mehrere angrenzende Grundstücke/Nutzungsflächen abfragen.
+- Nutzungscodes (Attribut `NS`) laut BEV „Schnittstellenbeschreibung Katastralmappe SHP V2.9“ (04.12.2024), Tabelle 8. Verwendet: 41 Gebäude → Hindernis „Haus“; 42 Parkplätze, 83 Gebäudenebenflächen, 95 Straßenverkehrsanlagen → „nicht mähen“; 52 Gärten → Mähfläche. Alles nur als Vorschlag: Die Nutzungsflächen sind Verwaltungsdaten und können veraltet sein (Test: ein großer Parkplatz war nicht als befestigte Fläche eingetragen).
 - WFS-Endpunkt (`…/BEVdataKAT/wfs`) antwortet mit `ServiceUnavailable` → nicht genutzt.
 - Alternative/Ausfallsicherheit: Stichtagsdaten als Download (GeoPackage national, EPSG:31287, 35 GB, Stichtag 01.10.2026; Shapefile je Bundesland).
   Damit könnte ein eigener Parzellen-Dienst in PostGIS betrieben werden (nur Waldviertel importieren).
@@ -93,5 +94,6 @@ Wo etwas nicht geprüft werden konnte, steht das ausdrücklich dabei.
 ## Herstellerlogos und Produktbilder
 
 - Herstellerlogos werden **nicht** eingebunden, solange keine schriftliche Freigabe vorliegt. Auf der Landingpage stehen die Markennamen als Text.
+- Eigenes Logo „ROTH powered by LET'S DOIT“: von ROTH bereitgestellt (02.12.2026), Datei `public/brand/logo-default.png`, austauschbar.
 - Produktbilder nur aus Händlermaterial mit dokumentierter Nutzungserlaubnis (Feld `image_license_note`). Keine Übernahme von Herstellertexten – Beschreibungen werden selbst formuliert.
 - Technische Daten (Fakten) werden mit Quelle und Abrufdatum gespeichert (`product_sources`).

@@ -2,6 +2,24 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LonLat } from "@/lib/geo/projection";
 import type { GardenPlan } from "@/lib/geo/types";
+import type { Suggestion } from "@/lib/geo/suggestions";
+import type { SlopeStats } from "@/lib/terrain/slope";
+
+export interface TerrainResult {
+  stats: SlopeStats;
+  quality: "hoch" | "eingeschraenkt" | "unzureichend";
+  dataDate?: string;
+  attribution?: { text: string; url?: string; license?: string };
+}
+
+export interface AnalysisState {
+  /** für welche Grundstücksauswahl die Analyse gilt */
+  forKey: string;
+  suggestions: Suggestion[];
+  terrain: TerrainResult | null;
+  landUseError?: boolean;
+  terrainError?: boolean;
+}
 
 export const MANUFACTURERS = ["Husqvarna", "Segway Navimow", "Kress", "Gardena"] as const;
 
@@ -17,6 +35,8 @@ export interface PlanState {
   parcelsConfirmed: boolean;
   /** keine Katasterdaten nutzbar → vollständig manuelle Planung */
   manualMode: boolean;
+  /** Ergebnis der automatischen Analyse (nur Vorschläge, nichts davon ist bestätigt) */
+  analysis: AnalysisState | null;
 }
 
 const STORAGE_KEY = "roth-planer:v1";
@@ -30,6 +50,7 @@ export const EMPTY_STATE: PlanState = {
   plan: { parcels: [], zones: [], obstacles: [], corridors: [], points: [] },
   parcelsConfirmed: false,
   manualMode: false,
+  analysis: null,
 };
 
 function load(): PlanState {

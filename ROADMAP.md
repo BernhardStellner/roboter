@@ -15,17 +15,26 @@ Legende: ✅ fertig und getestet · 🟡 teilweise · ⏳ offen · 🔑 braucht 
 - ✅ Schritt 2 Herstellerpräferenz (Mehrfachauswahl, „Keine Präferenz“)
 - ✅ Kernlogik mit Tests: Flächen (Überlappung, Hindernisse), Anfahrtskosten, Kostenschätzung, Steigung
 - ✅ API: Adresssuche, Grundstück, Höhen/Steigung, Anfahrt – live gegen die echten Dienste getestet
-- 🔑 Git-Repository (GitHub) hinterlegen, dann erster Push/PR
+- ✅ Git-Repository https://github.com/BernhardStellner/roboter, Phase 1 auf main
+
+## Umbau nach Vorgaben vom 02.12.2026
+
+- ✅ Keine Kunden- und Projektdaten speichern; Anfrage als Mail mit PDF (Muster Biegekonfigurator)
+- ✅ Datenbank auf Stammdaten verschlankt (`db/`), kein Supabase, kein Vercel
+- ✅ Hosting-Ziel World4you vServer mit Docker
+- ✅ ROTH-Logo eingebunden (austauschbar über `/brand/logo`), CI-Farben Petrol/Orange
 
 ## Phase 2 – Gartenplanung
 
-- ⏳ Polygoneditor mit Terra Draw: Mähzonen (benannt, farbig), alle Hindernisarten, Rechteck/Kreis/Freihand, Punkte verschieben, kopieren, löschen
-- ⏳ Snapping an Grundstücks- und Gebäudegrenzen
-- ⏳ Grundstücksgrenzen manuell korrigieren
-- ⏳ Messwerkzeug (Entfernung, Durchgangsbreite), Engstellen-Erkennung
-- ⏳ Gebäude-Vorschläge aus DKM-Nutzungsflächen (`DKM_NFL`, Nutzungscodes nach BEV-Zeichenschlüssel zuordnen) und OSM, als „Vorschlag“ markiert
-- ⏳ Live-Kennzahlen im Panel (Netto-Mähfläche, je Zone, Umfang, Kabellänge, Korridore)
-- ⏳ Rate-Limit auf gemeinsamen Speicher umstellen
+- ✅ Polygoneditor mit Terra Draw: Mähzonen (benannt, farbig), alle Hindernisarten, Vieleck/Rechteck/Kreis/Freihand, Punkte verschieben, kopieren, löschen
+- ✅ Snapping an Grundstücks-, Hindernis- und Zonengrenzen
+- ✅ Grundstücksgrenzen manuell korrigieren (Kennzeichnung „korrigiert“)
+- ✅ Messwerkzeug, Durchgänge mit Breite, Lade-/Strom-/RTK-Punkte
+- ✅ Vorschläge aus DKM-Nutzungsflächen (Gebäude → Hindernis, befestigte Flächen → nicht mähen, Garten → Mähfläche), als „Vorschlag“ markiert, einzeln oder gesammelt übernehmen
+- ✅ Geländekennzahlen (Durchschnitt, P95, steilste Stellen, Klassenanteile, Datenqualität)
+- ✅ Live-Kennzahlen (Netto-Mähfläche, je Zone, Umfang, Kabellänge, Durchgänge)
+- ⏳ Engstellen-Erkennung, OSM-Gebäude als zweite Quelle
+- ⏳ Steigungs-Heatmap auf der Karte
 
 ## Phase 3 – Produkt und Technik
 
@@ -34,33 +43,35 @@ Legende: ✅ fertig und getestet · 🟡 teilweise · ⏳ offen · 🔑 braucht 
 - ⏳ Steigungsanalyse je Zone (Maskierung), Rand- und Korridorsteigung, Heatmap-Overlay, Datenqualität aus BEV-Aktualitätsstand
 - ⏳ Empfehlungslogik Stufe A–D (deterministisch, Tests für Abverkauf ≠ Eignung), Risikoklassifizierung Grün/Gelb/Rot
 - ⏳ Zusatzfragen (Bäume, Mauern, Strom, Zeitfenster, Kinder/Haustiere), Foto-Upload
-- 🔑 Supabase-Projekt (EU) – Freigabe durch Bernhard
+- ⏳ Admin-Bereich (Login, Produkte, Preise, Regeln, Logo-Upload, CSV/Excel-Import)
 
 ## Phase 4 – Simulation und Kalkulation
 
 - ⏳ Mähbahnen (systematisch, parallel, zonenbasiert) und Zufallsnavigation als Animation, Steuerung 1×/5×/20×/100×
 - ⏳ Zeitmodell mit Bandbreiten, Ladezyklen
 - ⏳ Installationspreise je Modell, Zubehör, Gesamtkalkulation aus DB-Regeln
-- 🔑 Produktiv-Routing: eigene OSRM-Instanz (Server nötig) oder Vertragsdienst
+- ⏳ Produktiv-Routing: OSRM-Container mit Österreich-Daten auf dem vServer
 
-## Phase 5 – Vertrieb
+## Phase 5 – Anfrage
 
-- ⏳ Anfrageformular, Lead mit Projekt-ID, Idempotenz, Einwilligung
-- ⏳ E-Mail an office@roth-wt.com und Kundenbestätigung (Warteschlange mit Wiederholung) 🔑 SMTP/Mail-Dienst
-- ⏳ PDF-Zusammenfassung (auch ohne Kontaktdaten), Angebots-PDF
-- ⏳ /admin: Login, Kanban, Detailansicht, Versionshistorie, Angebote, Karte aller Projekte, Management-Kennzahlen, Exporte
-- ⏳ Verwaltungsbereiche (Produkte, Preise, Regeln, Texte, Mitarbeiter, Geodatenprovider …)
+- ⏳ Anfrageformular mit Einwilligung, Anfragenummer im Browser
+- ⏳ PDF im Browser (Plan, Kennzahlen, Empfehlung, Kostenschätzung)
+- ⏳ `/api/anfrage`: Mail mit Datentabelle und PDF an office@roth-wt.com über World4you-SMTP, nichts wird gespeichert 🔑 SMTP-Zugang
+- ⏳ Erfolgsseite mit „PDF für meine Unterlagen“, bei Fehler PDF speichern und Mailprogramm öffnen
+- ❓ Kopie an den Kunden (derzeit nein)
 
 ## Phase 6 – Produktivsetzung
 
 - ⏳ E2E-Tests (Playwright) für die 12 Abnahmeszenarien
-- ⏳ Sicherheitsprüfung, Datenschutzfunktionen (Löschfristen-Job), Performance, Mobile-Tests
-- 🔑 Vercel-Projekt (Region fra1), Domain roboter.roth-wt.com (DNS-Eintrag beim Domain-Verwalter)
+- ⏳ Sicherheitsprüfung, Performance, Mobile-Tests
+- ⏳ Docker Compose (app, db, osrm), Backups, Deployment-Anleitung
+- 🔑 World4you vServer bestellen, Domain roboter.roth-wt.com (DNS-Eintrag)
 - 🔑 Rechtstexte (Datenschutz, Impressum, Einwilligung) juristisch prüfen lassen
-- 🔑 CI-Vorgaben/Logo von LET'S DOIT ROTH, Freigaben für Herstellerlogos/Produktbilder
+- 🔑 Freigaben für Herstellerlogos/Produktbilder
 
 ## Bekannte Einschränkungen
 
 - Photon-Adresssuche kann gleichnamige Straßen in Nachbarorten zuerst liefern (siehe DATA_SOURCES.md). Abhilfe: BEV-Adressregister importieren.
-- Rate-Limit derzeit pro Server-Instanz im Speicher.
-- Farbwerte sind Platzhalter bis zum Abgleich mit dem ROTH-CI.
+- Rate-Limit pro Server-Instanz im Speicher (ausreichend für einen vServer).
+- Der Editor bearbeitet nur den Außenring eines Polygons (Terra Draw kennt keine Löcher).
+- Geländekennzahlen gelten derzeit für den Grundstücksausschnitt, nicht je Mähzone.

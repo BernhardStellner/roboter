@@ -1,4 +1,4 @@
--- Startdaten: Organisation, Einstellungen, Regeln. KEINE Produktdaten (kommen über den geprüften Import in Phase 3).
+-- Startdaten: Organisation, Einstellungen, Regeln. KEINE Produktdaten (kommen über den geprüften Import im Admin-Bereich).
 insert into organizations (id, slug, name, brand_name, street, postcode, city, email, website, origin)
 values ('00000000-0000-0000-0000-000000000001', 'roth', 'Eisen Roth Handels-GmbH', 'LET''S DOIT ROTH',
         'Heidenreichsteiner Straße 27', '3830', 'Waidhofen an der Thaya', 'office@roth-wt.com', 'https://www.roth-wt.com',
@@ -8,7 +8,7 @@ on conflict (id) do nothing;
 insert into settings (organization_id, key, value, description) values
  ('00000000-0000-0000-0000-000000000001', 'vat', '{"ratePercent":20}', 'Umsatzsteuer Normalsatz AT'),
  ('00000000-0000-0000-0000-000000000001', 'service_area', '{"maxOneWayKm":null,"regions":["Waldviertel"]}', 'Einsatzgebiet'),
- ('00000000-0000-0000-0000-000000000001', 'retention', '{"leadsWithoutOrderMonths":24,"attachmentsMonths":24,"draftsDays":0}', 'Aufbewahrungsfristen – ENTWURF, rechtlich zu prüfen'),
+ ('00000000-0000-0000-0000-000000000001', 'inquiry', '{"recipient":"office@roth-wt.com","customerCopy":false}', 'Empfänger der Anfrage-Mails (Anfragen werden nicht gespeichert)'),
  ('00000000-0000-0000-0000-000000000001', 'savings_assumptions', '{"siteVisitMinutes":90,"avgSiteVisitKm":40}', 'Annahmen für eingesparte Arbeitszeit (Schätzung)')
 on conflict do nothing;
 

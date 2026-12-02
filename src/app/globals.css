@@ -6,8 +6,12 @@
  * Vor Livegang mit dem offiziellen CI-Manual von LET'S DOIT ROTH abgleichen.
  */
 @theme {
-  --color-roth-red: #d0021b;
-  --color-roth-red-dark: #a50016;
+  /* CI aus dem ROTH-Logo: Petrol #009397, Orange #ef7e1a. Für Text/Buttons abgedunkelt (WCAG AA, 4,8:1 auf Weiß) */
+  --color-brand: #007f83;
+  --color-brand-dark: #00666a;
+  --color-brand-logo: #009397;
+  --color-accent: #ef7e1a;
+  --color-accent-dark: #b85a00;
   --color-anthracite: #2f3237;
   --color-anthracite-light: #4a4e55;
   --color-lawn: #4f9a3a;

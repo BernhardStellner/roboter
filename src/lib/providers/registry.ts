@@ -1,6 +1,7 @@
 import "server-only";
 import { BevAlsDtmProvider } from "./bev-elevation";
 import { BevDkmWmsParcelProvider } from "./bev-parcels";
+import { BevDkmLandUseProvider } from "./bev-landuse";
 import { PhotonGeocodingProvider } from "./geocoding";
 import { OsrmRoutingProvider } from "./routing";
 
@@ -14,6 +15,7 @@ let _parcel: BevDkmWmsParcelProvider | undefined;
 let _elev: BevAlsDtmProvider | undefined;
 let _route: OsrmRoutingProvider | undefined;
 let _geo: PhotonGeocodingProvider | undefined;
+let _landuse: BevDkmLandUseProvider | undefined;
 
 export const providers = {
   parcels: () => (_parcel ??= new BevDkmWmsParcelProvider(env("BEV_KATASTER_WMS_URL", "https://data.bev.gv.at/geoserver/BEVdataKAT/wms"))),
@@ -22,6 +24,7 @@ export const providers = {
       baseUrl: env("BEV_ALS_DTM_BASE_URL", "https://data.bev.gv.at/download/ALS/DTM"),
       stichtag: env("BEV_ALS_DTM_STICHTAG", "20250915"),
     })),
+  landUse: () => (_landuse ??= new BevDkmLandUseProvider(env("BEV_KATASTER_WMS_URL", "https://data.bev.gv.at/geoserver/BEVdataKAT/wms"))),
   routing: () => (_route ??= new OsrmRoutingProvider(env("ROUTING_BASE_URL", "https://router.project-osrm.org"))),
   geocoding: () => (_geo ??= new PhotonGeocodingProvider(env("GEOCODING_BASE_URL", "https://photon.komoot.io"))),
 };

@@ -7,18 +7,28 @@ Zieldomain: https://roboter.roth-wt.com
 - Datenquellen, Lizenzen, verifizierte Endpunkte: [DATA_SOURCES.md](DATA_SOURCES.md)
 - Stand und Plan: [ROADMAP.md](ROADMAP.md)
 
-## Was funktioniert (Phase 1)
+## Grundprinzip (wie der ROTH-Biegekonfigurator)
+
+- Der Kunde plant ohne Konto. Die Planung bleibt **nur im Browser** (localStorage).
+- Beim Absenden wird im Browser ein PDF erzeugt und zusammen mit den Eckdaten per E-Mail an office@roth-wt.com geschickt. **Der Server speichert nichts** davon.
+- Die Datenbank enthält nur Stammdaten für den kleinen Admin-Bereich: Produkte, Preise, Regeln, Einstellungen, Mitarbeiter-Logins, Logo.
+- Hosting auf einem World4you vServer mit Docker (App, PostgreSQL/PostGIS, OSRM), Mails über World4you-SMTP.
+
+## Stand
 
 | Bereich | Status |
 |---|---|
-| Landingpage `/` | ✅ fertig (SEO, FAQ, strukturierte Daten) |
-| Planer `/planer`, Schritt 1 Standort | ✅ Adresssuche, Luftbild/Karte, Grundstück aus Kataster, Fläche, Bestätigung, manueller Modus |
+| Landingpage `/` mit ROTH-Logo | ✅ |
+| Planer Schritt 1 Standort | ✅ Adresssuche, Luftbild/Karte, Grundstück aus Kataster, Bestätigung, manueller Modus |
 | Planer Schritt 2 Hersteller | ✅ |
-| Planer Schritte 3–6 | ⏳ Platzhalter (Phase 2–5) |
-| API `/api/geocode`, `/api/parcels`, `/api/elevation`, `/api/route` | ✅ live getestet |
-| Flächen-, Preis-, Steigungslogik | ✅ 18 Unit-Tests |
-| Datenbankschema (PostGIS) | ✅ Migration + Seed + Rauchtest |
-| Admin, Leads, E-Mail, PDF | ⏳ Phase 5 |
+| Planer Schritt 3 Analyse | ✅ Gebäude, befestigte Flächen, Garten als Vorschlag aus dem Kataster; Steigung aus dem Geländemodell |
+| Planer Schritt 4 Flächen | ✅ Zeichen-Editor (Zonen, Hindernisse, Durchgänge, Punkte, Messen, Snapping, Grenzkorrektur), Live-Kennzahlen |
+| Empfehlung, Simulation, Kalkulation | ⏳ Phase 3/4 |
+| Anfrage per E-Mail mit PDF | ⏳ Phase 5 |
+| Admin (Produkte, Preise, Regeln, Logo-Upload) | ⏳ Phase 3/5 |
+| API `/api/geocode`, `/api/parcels`, `/api/landuse`, `/api/elevation`, `/api/route` | ✅ live getestet |
+| Kernlogik | ✅ 22 Unit-Tests |
+| Datenbankschema (nur Stammdaten) | ✅ Migration, Seed, Rauchtest |
 
 ## Lokal starten
 
@@ -34,26 +44,26 @@ npm run typecheck && npm run lint
 
 Hinter einem Firmen-Proxy: Node nutzt `HTTPS_PROXY` nur mit `NODE_USE_ENV_PROXY=1`.
 
-### Datenbank lokal (optional in Phase 1)
+### Datenbank lokal (optional)
 
 ```bash
 createdb roth
-psql -d roth -f supabase/migrations/20261202000001_init.sql -f supabase/seed.sql -f scripts/db-smoke-test.sql
+psql -d roth -f db/migrations/001_init.sql -f db/seed.sql -f scripts/db-smoke-test.sql
 ```
 
 ## Umgebungsvariablen
 
-Siehe [.env.example](.env.example). Wichtig: Schlüssel ohne `NEXT_PUBLIC_` bleiben serverseitig; `SUPABASE_SERVICE_ROLE_KEY` nie ins Frontend.
+Siehe [.env.example](.env.example). Wichtig: Variablen ohne `NEXT_PUBLIC_` bleiben serverseitig; Passwörter und Schlüssel nie ins Frontend.
 
 | Variable | Pflicht ab | Zweck |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | Phase 1 | Canonical, Sitemap |
 | `BEV_KATASTER_WMS_URL`, `BEV_ALS_DTM_BASE_URL`, `BEV_ALS_DTM_STICHTAG` | Phase 1 (Defaults vorhanden) | Geodaten BEV |
 | `ROUTING_BASE_URL`, `GEOCODING_BASE_URL` | Phase 1 (Demo-Defaults) | Für Produktion eigene Instanzen |
-| `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | Phase 3/5 | Datenbank, Speicher, Login |
-| `SMTP_*`, `MAIL_FROM`, `MAIL_NOTIFY_TO` | Phase 5 | E-Mails |
-| `APP_SECRET` | Phase 5 | Signierte Links, IP-Hashing |
-| `CAPTCHA_*` | Phase 5 (optional) | Spam-Schutz |
+| `DATABASE_URL` | Phase 3 | Stammdaten-Datenbank |
+| `BRAND_DIR` | optional | Ordner für ein hochgeladenes Logo |
+| `SMTP_*`, `MAIL_FROM`, `MAIL_NOTIFY_TO` | Phase 5 | Anfrage-Mail mit PDF |
+| `APP_SECRET` | Phase 5 | Sitzungs-Cookies im Admin |
 
 ## Voraussichtliche externe Betriebskosten
 
@@ -61,17 +71,14 @@ Richtwerte laut öffentlichen Preisseiten der Anbieter (Stand meines Wissens, **
 
 | Posten | Bedarf | Richtwert |
 |---|---|---|
-| Hosting Vercel | Pro-Plan für kommerzielle Nutzung | ca. 20 USD je Mitglied/Monat |
-| Supabase (Postgres, Storage, Auth, EU) | Pro-Plan empfohlen (Backups, kein Pausieren) | ca. 25 USD/Monat |
-| Routing-Server (OSRM, Österreich) | kleiner Linux-Server, ca. 4–8 GB RAM | ca. 10–30 EUR/Monat |
-| Transaktions-E-Mail | wenige hundert Mails/Monat | oft im Gratis-Kontingent bzw. bis ca. 15 EUR/Monat; alternativ bestehender SMTP-Server von ROTH: 0 |
+| World4you vServer (Docker: App, Datenbank, OSRM) | Paket M empfohlen, OSRM für Österreich braucht einige GB RAM | ca. 27 EUR/Monat laut World4you-Preisseite, vor Bestellung prüfen |
+| E-Mail | bestehendes World4you-Mailkonto per SMTP | 0 |
 | Domain/DNS | Subdomain von roth-wt.com | 0 (bestehende Domain) |
-| Captcha (optional) | DSGVO-konformer Anbieter | 0–20 EUR/Monat |
 
 ## Lizenzen und Namensnennung
 
 Kartendaten „Datenquelle: basemap.at“ (CC BY 4.0), Kataster und Höhendaten BEV (CC BY 4.0), © OpenStreetMap-Mitwirkende (ODbL).
-Herstellerlogos und Produktbilder werden erst nach geklärter Freigabe eingebunden. Details in [DATA_SOURCES.md](DATA_SOURCES.md).
+Das ROTH-Logo wurde von ROTH bereitgestellt. Herstellerlogos und Produktbilder werden erst nach geklärter Freigabe eingebunden. Details in [DATA_SOURCES.md](DATA_SOURCES.md).
 
 ## Tests
 

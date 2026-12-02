@@ -12,7 +12,7 @@ export const metadata: Metadata = {
   openGraph: { locale: "de_AT", type: "website", siteName: "ROTH Mähroboter-Gartenplaner" },
 };
 
-export const viewport: Viewport = { themeColor: "#d0021b", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#009397", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

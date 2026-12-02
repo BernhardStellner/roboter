@@ -77,11 +77,11 @@ export default function AddressSearch({ onSelect, initial }: { onSelect: (h: Hit
         role="combobox"
         aria-expanded={open}
         aria-controls="addr-list"
-        className="w-full rounded-xl border border-black/15 px-4 py-3 text-base outline-none focus:border-roth-red focus:ring-2 focus:ring-roth-red/20"
+        className="w-full rounded-xl border border-black/15 px-4 py-3 text-base outline-none focus:border-brand focus:ring-2 focus:ring-brand/20"
       />
       {status === "loading" && <p className="mt-1 text-xs text-anthracite-light">Suche …</p>}
       {status === "empty" && <p className="mt-1 text-xs text-anthracite-light">Keine Adresse gefunden. Sie können auch direkt auf der Karte suchen.</p>}
-      {status === "error" && <p className="mt-1 text-xs text-roth-red">Adresssuche gerade nicht erreichbar. Bitte Karte verschieben und Grundstück direkt antippen.</p>}
+      {status === "error" && <p className="mt-1 text-xs text-brand">Adresssuche gerade nicht erreichbar. Bitte Karte verschieben und Grundstück direkt antippen.</p>}
       {open && hits.length > 0 && (
         <ul id="addr-list" role="listbox" className="absolute z-20 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-black/10 bg-white shadow-xl">
           {hits.map((h, i) => (

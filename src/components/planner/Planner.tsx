@@ -4,10 +4,30 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { basemapProvider } from "@/lib/providers/basemap";
 import { computeAreas } from "@/lib/geo/area";
 import type { LonLat } from "@/lib/geo/projection";
+import { obstacleMeta, pointMeta } from "@/lib/geo/catalog";
+import { closeRing } from "@/lib/geo/edit";
+import type { GardenPlan } from "@/lib/geo/types";
+import Link from "next/link";
 import AddressSearch from "./AddressSearch";
+import AnalysisPanel, { analysisKey } from "./AnalysisPanel";
+import AreasPanel from "./AreasPanel";
+import { useDrawEditor } from "./useDrawEditor";
 import { MANUFACTURERS, usePlanState, type PlanState } from "./usePlanState";
 
 const STEPS = ["Standort", "Hersteller", "Analyse", "Flächen", "Empfehlung", "Anfrage"];
+const STEP_AREAS = 3;
+const EMPTY_FC = { type: "FeatureCollection" as const, features: [] };
+
+/** Plan als GeoJSON für die reine Anzeige (außerhalb des Editors) */
+function planToGeoJSON(plan: GardenPlan): GeoJSON.FeatureCollection {
+  const features: GeoJSON.Feature[] = [];
+  const poly = (coords: LonLat[][]) => ({ type: "Polygon" as const, coordinates: coords.map(closeRing) });
+  for (const z of plan.zones) features.push({ type: "Feature", properties: { t: "zone", color: z.color }, geometry: poly(z.polygon) });
+  for (const o of plan.obstacles) features.push({ type: "Feature", properties: { t: "obstacle", color: obstacleMeta(o.kind).color }, geometry: poly(o.polygon) });
+  for (const c of plan.corridors) features.push({ type: "Feature", properties: { t: "corridor", color: "#ff7043" }, geometry: { type: "LineString", coordinates: c.line } });
+  for (const p of plan.points) features.push({ type: "Feature", properties: { t: "point", color: pointMeta(p.kind).color }, geometry: { type: "Point", coordinates: p.position } });
+  return { type: "FeatureCollection", features };
+}
 const WALDVIERTEL: LonLat = [15.2771, 48.8179];
 const m2 = (v: number) => new Intl.NumberFormat("de-AT", { maximumFractionDigits: 0 }).format(v) + " m²";
 
@@ -19,6 +39,7 @@ export default function Planner() {
   const map = useRef<MLMap | null>(null);
   const [mapReady, setMapReady] = useState(false);
   const [base, setBase] = useState<"ortho" | "street">("ortho");
+  const [labels, setLabels] = useState(true);
   const [parcelStatus, setParcelStatus] = useState<ParcelFetch>("idle");
   const [sheetOpen, setSheetOpen] = useState(true);
   const stateRef = useRef<PlanState>(state);
@@ -42,15 +63,25 @@ export default function Planner() {
         sources: {
           ortho: { type: "raster", tiles: [t.ortho], tileSize: 256, maxzoom: t.maxZoom, attribution },
           street: { type: "raster", tiles: [t.street], tileSize: 256, maxzoom: t.maxZoom, attribution },
+          overlay: { type: "raster", tiles: [t.overlay], tileSize: 256, maxzoom: t.maxZoom },
           parcels: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
           address: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
+          plan: { type: "geojson", data: EMPTY_FC },
+          suggestions: { type: "geojson", data: EMPTY_FC },
         },
         layers: [
           { id: "street", type: "raster", source: "street", layout: { visibility: "none" } },
           { id: "ortho", type: "raster", source: "ortho" },
+          { id: "overlay", type: "raster", source: "overlay" },
           { id: "parcels-fill", type: "fill", source: "parcels", paint: { "fill-color": "#4f9a3a", "fill-opacity": 0.18 } },
           { id: "parcels-line", type: "line", source: "parcels", paint: { "line-color": "#ffffff", "line-width": 2.5, "line-dasharray": [2, 1] } },
-          { id: "address-pt", type: "circle", source: "address", paint: { "circle-radius": 7, "circle-color": "#d0021b", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
+          { id: "plan-fill", type: "fill", source: "plan", filter: ["==", ["geometry-type"], "Polygon"], paint: { "fill-color": ["get", "color"], "fill-opacity": 0.4 } },
+          { id: "plan-line", type: "line", source: "plan", filter: ["==", ["geometry-type"], "Polygon"], paint: { "line-color": ["get", "color"], "line-width": 2 } },
+          { id: "plan-corridor", type: "line", source: "plan", filter: ["==", ["geometry-type"], "LineString"], paint: { "line-color": ["get", "color"], "line-width": 5 } },
+          { id: "plan-point", type: "circle", source: "plan", filter: ["==", ["geometry-type"], "Point"], paint: { "circle-radius": 7, "circle-color": ["get", "color"], "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
+          { id: "sugg-fill", type: "fill", source: "suggestions", paint: { "fill-color": ["get", "color"], "fill-opacity": 0.22 } },
+          { id: "sugg-line", type: "line", source: "suggestions", paint: { "line-color": ["get", "color"], "line-width": 2.5, "line-dasharray": [1.5, 1.5] } },
+          { id: "address-pt", type: "circle", source: "address", paint: { "circle-radius": 7, "circle-color": "#ef7e1a", "circle-stroke-color": "#fff", "circle-stroke-width": 2 } },
         ],
       },
     });
@@ -71,7 +102,8 @@ export default function Planner() {
     if (!m || !mapReady) return;
     m.setLayoutProperty("ortho", "visibility", base === "ortho" ? "visible" : "none");
     m.setLayoutProperty("street", "visibility", base === "street" ? "visible" : "none");
-  }, [base, mapReady]);
+    m.setLayoutProperty("overlay", "visibility", base === "ortho" && labels ? "visible" : "none");
+  }, [base, labels, mapReady]);
 
   // Grundstücke und Adresse darstellen
   useEffect(() => {
@@ -86,6 +118,29 @@ export default function Planner() {
       features: state.address ? [{ type: "Feature", properties: {}, geometry: { type: "Point", coordinates: state.address.position } }] : [],
     });
   }, [state.plan.parcels, state.address, mapReady]);
+
+  // Plan und offene Vorschläge darstellen; im Schritt "Flächen" übernimmt der Editor die Darstellung
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !mapReady) return;
+    const editing = state.step === STEP_AREAS;
+    (m.getSource("plan") as GeoJSONSource).setData(editing ? EMPTY_FC : planToGeoJSON(state.plan));
+    const a = state.analysis && state.analysis.forKey === analysisKey(state) && state.step === 2 ? state.analysis : null;
+    (m.getSource("suggestions") as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: (a?.suggestions ?? [])
+        .filter((sg) => sg.status === "open")
+        .map((sg) => ({
+          type: "Feature",
+          properties: { color: sg.type === "zone" ? "#7cb342" : obstacleMeta(sg.kind ?? "sonstiges").color },
+          geometry: { type: "Polygon", coordinates: sg.polygon.map(closeRing) },
+        })),
+    });
+    for (const id of ["parcels-fill", "parcels-line"]) m.setLayoutProperty(id, "visibility", editing ? "none" : "visible");
+  }, [state, mapReady]);
+
+  const updatePlan = useCallback((fn: (p: GardenPlan) => GardenPlan) => update((s) => ({ ...s, plan: fn(s.plan) })), [update]);
+  const editor = useDrawEditor({ map: map.current, mapReady, active: state.step === STEP_AREAS, plan: state.plan, updatePlan });
 
   // Nach dem Laden gespeicherten Ausschnitt wiederherstellen
   useEffect(() => {
@@ -186,7 +241,15 @@ export default function Planner() {
   }
 
   const canNext =
-    state.step === 0 ? state.parcelsConfirmed || state.manualMode : state.step === 1 ? state.noPreference || state.manufacturers.length > 0 : false;
+    state.step === 0
+      ? state.parcelsConfirmed || state.manualMode
+      : state.step === 1
+        ? state.noPreference || state.manufacturers.length > 0
+        : state.step === 2
+          ? true
+          : state.step === STEP_AREAS
+            ? areas.netMowingM2 > 0 && !editor.target
+            : false;
 
   return (
     <div className="relative flex h-dvh flex-col md:flex-row">
@@ -203,6 +266,16 @@ export default function Planner() {
                 {b === "ortho" ? "Luftbild" : "Karte"}
               </button>
             ))}
+            {base === "ortho" && (
+              <button
+                onClick={() => setLabels((l) => !l)}
+                aria-pressed={labels}
+                title="Orte und Straßen einblenden"
+                className={`border-l border-black/10 px-3 py-2 text-sm font-medium ${labels ? "bg-brand text-white" : ""}`}
+              >
+                Beschriftung
+              </button>
+            )}
           </div>
           <div className="flex overflow-hidden rounded-xl bg-white shadow">
             <button disabled={!canUndo} onClick={undo} title="Rückgängig (Strg+Z)" className="px-3 py-2 text-sm disabled:opacity-30">
@@ -224,11 +297,15 @@ export default function Planner() {
         }`}
       >
         <button className="mx-auto mt-2 h-1.5 w-12 rounded-full bg-black/20 md:hidden" aria-label="Bereich ein- oder ausklappen" onClick={() => setSheetOpen((o) => !o)} />
+        <Link href="/" className="hidden px-5 pt-4 md:block" aria-label="Zur Startseite">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/brand/logo" alt="ROTH powered by LET'S DOIT" className="h-10 w-auto" />
+        </Link>
         <nav aria-label="Fortschritt" className="border-b border-black/5 px-5 pb-3 pt-3">
           <ol className="flex gap-1">
             {STEPS.map((s, i) => (
               <li key={s} className="flex-1">
-                <div className={`h-1.5 rounded-full ${i < state.step ? "bg-lawn" : i === state.step ? "bg-roth-red" : "bg-black/10"}`} />
+                <div className={`h-1.5 rounded-full ${i < state.step ? "bg-lawn" : i === state.step ? "bg-brand" : "bg-black/10"}`} />
                 <span className={`mt-1 hidden text-[11px] md:block ${i === state.step ? "font-semibold" : "text-anthracite-light"}`}>{s}</span>
               </li>
             ))}
@@ -251,7 +328,7 @@ export default function Planner() {
                   if (state.plan.parcels.length === 0) void toggleParcelAt(h.position);
                 }}
               />
-              <button onClick={locate} className="text-sm font-medium text-roth-red underline-offset-4 hover:underline">
+              <button onClick={locate} className="text-sm font-medium text-brand underline-offset-4 hover:underline">
                 Meinen Standort verwenden
               </button>
 
@@ -268,8 +345,8 @@ export default function Planner() {
                     <li className="border-t border-black/10 pt-1 font-semibold">Fläche gesamt: ca. {m2(areas.parcelM2 ?? 0)}</li>
                   </ul>
                 )}
-                {parcelStatus === "none" && <p className="mt-2 text-roth-red">An dieser Stelle wurde kein Grundstück gefunden.</p>}
-                {parcelStatus === "error" && <p className="mt-2 text-roth-red">Katasterdaten sind gerade nicht erreichbar. Sie können Ihren Garten trotzdem selbst einzeichnen.</p>}
+                {parcelStatus === "none" && <p className="mt-2 text-brand">An dieser Stelle wurde kein Grundstück gefunden.</p>}
+                {parcelStatus === "error" && <p className="mt-2 text-brand">Katasterdaten sind gerade nicht erreichbar. Sie können Ihren Garten trotzdem selbst einzeichnen.</p>}
                 <p className="mt-3 text-xs text-anthracite-light">
                   Die Grenzen stammen aus der digitalen Katastralmappe und sind nur ungefähr. Sie können sie später korrigieren.
                 </p>
@@ -279,7 +356,7 @@ export default function Planner() {
                 <label className="flex items-start gap-3 rounded-2xl border border-black/10 p-4 text-sm">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-5 w-5 accent-roth-red"
+                    className="mt-0.5 h-5 w-5 accent-brand"
                     checked={state.parcelsConfirmed}
                     onChange={(e) => update((s) => ({ ...s, parcelsConfirmed: e.target.checked, manualMode: false }))}
                   />
@@ -301,7 +378,7 @@ export default function Planner() {
               <p className="text-sm text-anthracite-light">Mehrfachauswahl möglich.</p>
               <button
                 onClick={() => update((s) => ({ ...s, noPreference: !s.noPreference, manufacturers: [] }))}
-                className={`w-full rounded-2xl border-2 p-4 text-left font-semibold ${state.noPreference ? "border-roth-red bg-roth-red/5" : "border-black/10"}`}
+                className={`w-full rounded-2xl border-2 p-4 text-left font-semibold ${state.noPreference ? "border-brand bg-brand/5" : "border-black/10"}`}
               >
                 Keine Präferenz – besten Mähroboter finden
               </button>
@@ -319,7 +396,7 @@ export default function Planner() {
                         }))
                       }
                       aria-pressed={on}
-                      className={`rounded-2xl border-2 p-4 font-semibold ${on ? "border-roth-red bg-roth-red/5" : "border-black/10"}`}
+                      className={`rounded-2xl border-2 p-4 font-semibold ${on ? "border-brand bg-brand/5" : "border-black/10"}`}
                     >
                       {mf}
                     </button>
@@ -329,7 +406,11 @@ export default function Planner() {
             </div>
           )}
 
-          {state.step >= 2 && (
+          {state.step === 2 && <AnalysisPanel state={state} update={update} set={set} />}
+
+          {state.step === STEP_AREAS && <AreasPanel plan={state.plan} areas={areas} updatePlan={updatePlan} editor={editor} />}
+
+          {state.step > STEP_AREAS && (
             <div className="space-y-3">
               <h2 className="text-xl font-bold">{STEPS[state.step]}</h2>
               <p className="rounded-2xl bg-yellow-50 p-4 text-sm">
@@ -348,7 +429,7 @@ export default function Planner() {
           <button
             disabled={!canNext}
             onClick={() => set((s) => ({ ...s, step: Math.min(s.step + 1, STEPS.length - 1) }))}
-            className="ml-auto rounded-xl bg-roth-red px-6 py-3 font-bold text-white disabled:bg-black/15 disabled:text-black/40"
+            className="ml-auto rounded-xl bg-brand px-6 py-3 font-bold text-white disabled:bg-black/15 disabled:text-black/40"
           >
             Weiter
           </button>
