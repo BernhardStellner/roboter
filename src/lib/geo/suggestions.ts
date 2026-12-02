@@ -22,6 +22,8 @@ export interface Suggestion {
   polygon: PolygonCoords;
   areaM2: number;
   status: "open" | "accepted" | "discarded";
+  /** Wie verlässlich der Vorschlag ist (für die Anzeige) */
+  confidence?: "hoch" | "mittel" | "niedrig";
 }
 
 /** NS-Codes (BEV SHP V2.9, Tabelle 8) */
@@ -120,4 +122,43 @@ export function bboxOf(polys: PolygonCoords[], marginM = 0): [number, number, nu
   const dLat = marginM / 111_320;
   const dLon = marginM / (111_320 * Math.cos(((minY + maxY) / 2) * (Math.PI / 180)));
   return [minX - dLon, minY - dLat, maxX + dLon, maxY + dLat];
+}
+
+/**
+ * Schneidet Polygone auf die Vereinigung der Grundstücke zu (ohne Löcher, Mindestfläche in m²).
+ * Liefert je Eingangspolygon die Teilflächen mit ihrer Fläche.
+ */
+export function clipToParcels(parcels: PolygonCoords[], polys: PolygonCoords[], minAreaM2 = 1): { polygon: PolygonCoords; areaM2: number }[][] {
+  if (!parcels.length) return polys.map(() => []);
+  const proj = new LocalProjection(centerOf(parcels.flatMap((p) => p[0])));
+  const toPC = (poly: PolygonCoords): PCPoly => poly.map((r) => openRing(r).map((p) => { const [x, y] = proj.toMetric(p); return [snap(x), snap(y)] as [number, number]; }));
+  const fromPC = (poly: PCPoly): PolygonCoords => [openRing(poly[0].map(([x, y]) => proj.toLonLat([x, y])))];
+  let union: PCMulti;
+  try {
+    union = polygonClipping.union(...(parcels.map(toPC) as [PCPoly, ...PCPoly[]]));
+  } catch {
+    return polys.map(() => []);
+  }
+  return polys.map((poly) => {
+    try {
+      const mp = polygonClipping.intersection(toPC(poly), union);
+      return mp
+        .map((p) => ({ p: [p[0]] as PCPoly, a: multiArea([[p[0]]]) }))
+        .filter((x) => x.a >= minAreaM2)
+        .map((x) => ({ polygon: fromPC(x.p), areaM2: x.a }));
+    } catch {
+      return [];
+    }
+  });
+}
+
+/** Kreis als Polygon (n Ecken) um einen Punkt, Radius in Metern */
+export function circlePolygon(center: LonLat, radiusM: number, n = 16): PolygonCoords {
+  const proj = new LocalProjection(center);
+  const ring: LonLat[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 2 * Math.PI;
+    ring.push(proj.toLonLat([Math.cos(a) * radiusM, Math.sin(a) * radiusM]));
+  }
+  return [ring];
 }

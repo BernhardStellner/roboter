@@ -58,7 +58,7 @@ Siehe [.env.example](.env.example). Wichtig: Variablen ohne `NEXT_PUBLIC_` bleib
 | Variable | Pflicht ab | Zweck |
 |---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | Phase 1 | Canonical, Sitemap |
-| `BEV_KATASTER_WMS_URL`, `BEV_ALS_DTM_BASE_URL`, `BEV_ALS_DTM_STICHTAG` | Phase 1 (Defaults vorhanden) | Geodaten BEV |
+| `BEV_KATASTER_WMS_URL`, `BEV_ALS_BASE_URL`, `BEV_ALS_STICHTAG` | Phase 1 (Defaults vorhanden) | Geodaten BEV |
 | `ROUTING_BASE_URL`, `GEOCODING_BASE_URL` | Phase 1 (Demo-Defaults) | Für Produktion eigene Instanzen |
 | `DATABASE_URL` | Phase 3 | Stammdaten-Datenbank |
 | `BRAND_DIR` | optional | Ordner für ein hochgeladenes Logo |

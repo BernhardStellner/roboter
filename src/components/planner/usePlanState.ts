@@ -9,6 +9,8 @@ export interface TerrainResult {
   stats: SlopeStats;
   quality: "hoch" | "eingeschraenkt" | "unzureichend";
   dataDate?: string;
+  /** worauf sich die Kennzahlen beziehen */
+  basis?: "lawn" | "parcel";
   attribution?: { text: string; url?: string; license?: string };
 }
 
@@ -18,6 +20,10 @@ export interface AnalysisState {
   suggestions: Suggestion[];
   terrain: TerrainResult | null;
   landUseError?: boolean;
+  /** true = Erkennung über Höhenmodell und Luftbild */
+  detection?: boolean;
+  /** Steigungsklassen je m² (base64, 255 = außerhalb) mit Eckkoordinaten – für Karte und PDF */
+  heatmap?: { w: number; h: number; corners: [number, number][]; classes: string } | null;
   terrainError?: boolean;
 }
 

@@ -9,8 +9,9 @@ import { closeRing } from "@/lib/geo/edit";
 import type { GardenPlan } from "@/lib/geo/types";
 import Link from "next/link";
 import AddressSearch from "./AddressSearch";
-import AnalysisPanel, { analysisKey } from "./AnalysisPanel";
-import AreasPanel from "./AreasPanel";
+import AnalysisPanel, { analysisKey, type SlopeHeatmap } from "./AnalysisPanel";
+import { SLOPE_CLASSES } from "@/lib/terrain/slope";
+import AreasPanel, { hint, targetLabel } from "./AreasPanel";
 import { useDrawEditor } from "./useDrawEditor";
 import { MANUFACTURERS, usePlanState, type PlanState } from "./usePlanState";
 
@@ -40,6 +41,7 @@ export default function Planner() {
   const [mapReady, setMapReady] = useState(false);
   const [base, setBase] = useState<"ortho" | "street">("ortho");
   const [labels, setLabels] = useState(true);
+  const [showSlope, setShowSlope] = useState(false);
   const [parcelStatus, setParcelStatus] = useState<ParcelFetch>("idle");
   const [sheetOpen, setSheetOpen] = useState(true);
   const stateRef = useRef<PlanState>(state);
@@ -139,8 +141,43 @@ export default function Planner() {
     for (const id of ["parcels-fill", "parcels-line"]) m.setLayoutProperty(id, "visibility", editing ? "none" : "visible");
   }, [state, mapReady]);
 
+  const heatmap: SlopeHeatmap | null = state.analysis?.forKey === analysisKey(state) ? (state.analysis.heatmap ?? null) : null;
+  // Steigungs-Heatmap als Bildquelle (im Browser gezeichnet, nichts wird gespeichert)
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !mapReady) return;
+    if (m.getLayer("slope")) m.removeLayer("slope");
+    if (m.getSource("slope")) m.removeSource("slope");
+    if (!heatmap || !showSlope) return;
+    const bytes = Uint8Array.from(atob(heatmap.classes), (ch) => ch.charCodeAt(0));
+    const canvas = document.createElement("canvas");
+    canvas.width = heatmap.w;
+    canvas.height = heatmap.h;
+    const ctx = canvas.getContext("2d")!;
+    const img = ctx.createImageData(heatmap.w, heatmap.h);
+    const rgb = SLOPE_CLASSES.map((c) => [1, 3, 5].map((i) => parseInt(c.color.slice(i, i + 2), 16)));
+    bytes.forEach((v, i) => {
+      if (v === 255) return;
+      img.data.set([...rgb[v], 150], i * 4);
+    });
+    ctx.putImageData(img, 0, 0);
+    m.addSource("slope", { type: "image", url: canvas.toDataURL(), coordinates: heatmap.corners as [[number, number], [number, number], [number, number], [number, number]] });
+    m.addLayer({ id: "slope", type: "raster", source: "slope", paint: { "raster-resampling": "nearest", "raster-fade-duration": 0 } }, "parcels-fill");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [heatmap?.classes, showSlope, mapReady]);
+
   const updatePlan = useCallback((fn: (p: GardenPlan) => GardenPlan) => update((s) => ({ ...s, plan: fn(s.plan) })), [update]);
   const editor = useDrawEditor({ map: map.current, mapReady, active: state.step === STEP_AREAS, plan: state.plan, updatePlan });
+
+  // Beim Zeichnen auf dem Handy die Karte freigeben; Esc bricht ab
+  useEffect(() => {
+    if (window.innerWidth < 768) setSheetOpen(!editor.target);
+    if (!editor.target) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && editor.cancelDrawing();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editor.target]);
 
   // Nach dem Laden gespeicherten Ausschnitt wiederherstellen
   useEffect(() => {
@@ -286,6 +323,35 @@ export default function Planner() {
             </button>
           </div>
         </div>
+        {state.step === STEP_AREAS && editor.target && (
+          <div className="absolute inset-x-3 top-16 z-10 mx-auto max-w-md rounded-2xl bg-anthracite/90 p-3 text-sm text-white shadow-lg">
+            <div className="flex items-center justify-between gap-2">
+              <p className="font-semibold">{targetLabel(editor.target)} zeichnen</p>
+              <button onClick={editor.cancelDrawing} className="rounded-lg bg-white/15 px-3 py-1 text-xs font-semibold">
+                Abbrechen
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-white/85">{hint(editor.target, editor.shape)}</p>
+          </div>
+        )}
+        {heatmap && (
+          <div className="absolute bottom-10 left-3 z-10 rounded-xl bg-white p-2 text-xs shadow">
+            <label className="flex items-center gap-2 font-medium">
+              <input type="checkbox" checked={showSlope} onChange={(e) => setShowSlope(e.target.checked)} className="accent-brand" />
+              Steigung anzeigen
+            </label>
+            {showSlope && (
+              <ul className="mt-1 space-y-0.5">
+                {SLOPE_CLASSES.map((c) => (
+                  <li key={c.key} className="flex items-center gap-1.5">
+                    <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c.color }} />
+                    {c.label}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {parcelStatus === "loading" && <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm shadow">Grundstück wird geladen …</div>}
         {toast && <div className="absolute left-1/2 top-14 z-10 -translate-x-1/2 rounded-full bg-anthracite px-4 py-2 text-sm text-white shadow">{toast}</div>}
       </div>

@@ -5,7 +5,7 @@ import { bboxOf, buildSuggestions, type Suggestion } from "@/lib/geo/suggestions
 import { LocalProjection } from "@/lib/geo/projection";
 import { SLOPE_CLASSES } from "@/lib/terrain/slope";
 import type { GardenPlan } from "@/lib/geo/types";
-import type { PlanState, TerrainResult } from "./usePlanState";
+import type { AnalysisState, PlanState, TerrainResult } from "./usePlanState";
 
 const fmt0 = new Intl.NumberFormat("de-AT", { maximumFractionDigits: 0 });
 const fmt1 = new Intl.NumberFormat("de-AT", { maximumFractionDigits: 1 });
@@ -26,16 +26,64 @@ export function applySuggestion(plan: GardenPlan, sg: Suggestion): GardenPlan {
   };
 }
 
+export interface SlopeHeatmap {
+  w: number;
+  h: number;
+  corners: [number, number][];
+  classes: string;
+}
+
 type Props = {
   state: PlanState;
   update: (fn: (s: PlanState) => PlanState) => void;
   set: (fn: (s: PlanState) => PlanState) => void;
 };
 
+type Group = { key: string; title: string; items: Suggestion[]; areaM2: number };
+
+/** Gleichartige Hindernisse zusammenfassen (z. B. „12 Bäume“), Mähflächen einzeln */
+function groupSuggestions(list: Suggestion[]): Group[] {
+  const groups = new Map<string, Group>();
+  for (const sg of list) {
+    const key = sg.type === "zone" ? `zone:${sg.id}` : `obst:${sg.kind}:${sg.label.startsWith("Baum") ? "Baum" : sg.label}`;
+    const g = groups.get(key) ?? { key, title: sg.label.startsWith("Baum") ? "Baum" : sg.label, items: [], areaM2: 0 };
+    g.items.push(sg);
+    g.areaM2 += sg.areaM2;
+    groups.set(key, g);
+  }
+  return [...groups.values()];
+}
+
+const CONF: Record<string, { text: string; cls: string }> = {
+  hoch: { text: "sicher", cls: "bg-lawn-light text-lawn" },
+  mittel: { text: "Vorschlag", cls: "bg-yellow-100" },
+  niedrig: { text: "unsicher", cls: "bg-orange-100" },
+};
+
 export default function AnalysisPanel({ state, update, set }: Props) {
   const [running, setRunning] = useState(false);
   const key = analysisKey(state);
   const a = state.analysis?.forKey === key ? state.analysis : null;
+
+  /** Ersatzweg ohne Höhen-/Luftbildanalyse: nur Kataster und Gelände */
+  const runFallback = useCallback(async (parcels: GardenPlan["parcels"][number]["polygon"][], bbox: [number, number, number, number]) => {
+    const center: [number, number] = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
+    const proj = new LocalProjection(center);
+    const [hx, hy] = proj.toMetric([bbox[2], bbox[3]]);
+    const radius = Math.min(160, Math.max(20, Math.ceil(Math.hypot(hx, hy))));
+    const [lu, el] = await Promise.allSettled([
+      parcels.length
+        ? fetch(`/api/landuse?lon=${center[0]}&lat=${center[1]}&radius=${radius}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
+        : Promise.resolve({ data: [] }),
+      fetch(`/api/elevation?minLon=${bbox[0]}&minLat=${bbox[1]}&maxLon=${bbox[2]}&maxLat=${bbox[3]}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
+    ]);
+    return {
+      suggestions: lu.status === "fulfilled" ? buildSuggestions(parcels, lu.value.data) : [],
+      terrain: el.status === "fulfilled" ? ({ stats: el.value.stats, quality: el.value.quality, dataDate: el.value.dataDate, attribution: el.value.attribution } as TerrainResult) : null,
+      landUseError: lu.status === "rejected",
+      terrainError: el.status === "rejected",
+    };
+  }, []);
 
   const run = useCallback(async () => {
     setRunning(true);
@@ -52,29 +100,27 @@ export default function AnalysisPanel({ state, update, set }: Props) {
       setRunning(false);
       return;
     }
-    const center: [number, number] = [(bbox[0] + bbox[2]) / 2, (bbox[1] + bbox[3]) / 2];
-    const proj = new LocalProjection(center);
-    const [hx, hy] = proj.toMetric([bbox[2], bbox[3]]);
-    const radius = Math.min(160, Math.max(20, Math.ceil(Math.hypot(hx, hy))));
-
-    const [lu, el] = await Promise.allSettled([
-      parcels.length
-        ? fetch(`/api/landuse?lon=${center[0]}&lat=${center[1]}&radius=${radius}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-        : Promise.resolve({ data: [] }),
-      fetch(`/api/elevation?minLon=${bbox[0]}&minLat=${bbox[1]}&maxLon=${bbox[2]}&maxLat=${bbox[3]}`).then((r) => (r.ok ? r.json() : Promise.reject(r.status))),
-    ]);
-    const suggestions = lu.status === "fulfilled" ? buildSuggestions(parcels, lu.value.data) : [];
-    const terrain: TerrainResult | null =
-      el.status === "fulfilled" ? { stats: el.value.stats, quality: el.value.quality, dataDate: el.value.dataDate, attribution: el.value.attribution } : null;
+    let result: Omit<AnalysisState, "forKey"> | null = null;
+    if (parcels.length) {
+      try {
+        const r = await fetch("/api/detect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parcels }) });
+        if (r.ok) {
+          const d = await r.json();
+          // Große Heatmaps nicht im Browser-Speicher ablegen
+          result = { suggestions: d.suggestions, terrain: { ...d.terrain }, detection: true, heatmap: d.heatmap.classes.length < 200_000 ? d.heatmap : null };
+        }
+      } catch {
+        /* Ersatzweg */
+      }
+    }
+    result ??= await runFallback(parcels, bbox);
     // Ohne Undo-Eintrag: das Analyseergebnis ist keine Benutzeränderung
-    set((s) => ({
-      ...s,
-      analysis: { forKey: key, suggestions, terrain, landUseError: lu.status === "rejected", terrainError: el.status === "rejected" },
-    }));
+    set((s) => ({ ...s, analysis: { forKey: key, ...result } }));
     setRunning(false);
-  }, [state.plan.parcels, state.address, key, set]);
+  }, [state.plan.parcels, state.address, key, set, runFallback]);
 
   useEffect(() => {
+    // Heatmap liegt nur im Speicher: nach dem Neuladen erneut analysieren, Entscheidungen bleiben erhalten
     if (!a && !running) void run();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
@@ -86,68 +132,84 @@ export default function AnalysisPanel({ state, update, set }: Props) {
       const suggestions = s.analysis.suggestions.map((sg) => {
         if (!ids.includes(sg.id) || sg.status === status) return sg;
         if (status === "accepted" && !plan.zones.some((z) => z.id === sg.id) && !plan.obstacles.some((o) => o.id === sg.id)) plan = applySuggestion(plan, sg);
+        if (status !== "accepted") plan = { ...plan, zones: plan.zones.filter((z) => z.id !== sg.id), obstacles: plan.obstacles.filter((o) => o.id !== sg.id) };
         return { ...sg, status };
       });
       return { ...s, plan, analysis: { ...s.analysis, suggestions } };
     });
 
   const open = a?.suggestions.filter((s) => s.status === "open") ?? [];
+  const groups = groupSuggestions(a?.suggestions ?? []);
 
   return (
     <div className="space-y-4">
       <h2 className="text-xl font-bold">Automatische Analyse</h2>
       <p className="text-sm text-anthracite-light">
-        Wir haben Ihr Grundstück mit den Daten des Katasters und dem Geländemodell abgeglichen. Alles hier ist ein <strong>Vorschlag</strong>: Bitte prüfen Sie ihn am Luftbild, im nächsten Schritt können Sie alles anpassen.
+        Wir haben Luftbild, Höhenmodell und Kataster für Ihr Grundstück ausgewertet. Alles hier ist ein <strong>Vorschlag</strong>: Bitte prüfen Sie ihn am Luftbild, im nächsten Schritt können Sie alles anpassen.
       </p>
 
-      {running && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Grundstück wird analysiert …</div>}
+      {running && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Grundstück wird analysiert … (dauert einige Sekunden)</div>}
 
       {a && !running && (
         <>
           <section className="rounded-2xl bg-surface p-4 text-sm">
             <div className="flex items-center justify-between">
-              <h3 className="font-semibold">Erkannte Flächen</h3>
+              <h3 className="font-semibold">Erkannt</h3>
               {open.length > 1 && (
                 <button onClick={() => setStatus(open.map((s) => s.id), "accepted")} className="rounded-lg bg-anthracite px-3 py-1.5 text-xs font-semibold text-white">
                   Alle übernehmen
                 </button>
               )}
             </div>
-            {a.landUseError && <p className="mt-2 text-brand">Katasterdaten sind gerade nicht erreichbar. Sie können Ihre Flächen im nächsten Schritt selbst einzeichnen.</p>}
+            {a.landUseError && <p className="mt-2 text-brand">Daten sind gerade nicht erreichbar. Sie können Ihre Flächen im nächsten Schritt selbst einzeichnen.</p>}
             {!a.landUseError && a.suggestions.length === 0 && (
               <p className="mt-2 text-anthracite-light">Keine Vorschläge gefunden. Sie zeichnen Ihre Mähfläche im nächsten Schritt selbst ein.</p>
             )}
             <ul className="mt-3 space-y-2">
-              {a.suggestions.map((sg) => (
-                <li key={sg.id} className={`rounded-xl border bg-white p-3 ${sg.status === "discarded" ? "opacity-50" : ""} ${sg.status === "accepted" ? "border-lawn" : "border-black/10"}`}>
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="font-semibold">
-                        {sg.type === "zone" ? "Mähfläche: " : "Hindernis: "}
-                        {sg.label}
-                      </p>
-                      <p className="text-xs text-anthracite-light">
-                        ca. {fmt0.format(sg.areaM2)} m² · {sg.reason}
-                      </p>
+              {groups.map((g) => {
+                const sg = g.items[0];
+                const ids = g.items.map((x) => x.id);
+                const openN = g.items.filter((x) => x.status === "open").length;
+                const accN = g.items.filter((x) => x.status === "accepted").length;
+                const status = openN ? "open" : accN ? "accepted" : "discarded";
+                const conf = CONF[sg.confidence ?? "mittel"];
+                return (
+                  <li key={g.key} className={`rounded-xl border bg-white p-3 ${status === "discarded" ? "opacity-50" : ""} ${status === "accepted" ? "border-lawn" : "border-black/10"}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold">
+                          {sg.type === "zone" ? "Mähfläche: " : g.items.length > 1 ? `${g.items.length} × ` : "Hindernis: "}
+                          {sg.type === "zone" ? sg.label : g.title}
+                        </p>
+                        <p className="text-xs text-anthracite-light">
+                          {g.title === "Baum" ? "" : `ca. ${fmt0.format(g.areaM2)} m² · `}
+                          {sg.reason}
+                        </p>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${conf.cls}`}>{conf.text}</span>
                     </div>
-                    <span className="shrink-0 rounded-full bg-yellow-100 px-2 py-0.5 text-[11px] font-medium">Vorschlag</span>
-                  </div>
-                  <div className="mt-2 flex gap-2">
-                    {sg.status === "open" ? (
-                      <>
-                        <button onClick={() => setStatus([sg.id], "accepted")} className="rounded-lg bg-lawn px-3 py-1.5 text-xs font-semibold text-white">
-                          Übernehmen
-                        </button>
-                        <button onClick={() => setStatus([sg.id], "discarded")} className="rounded-lg border border-black/15 px-3 py-1.5 text-xs font-semibold">
-                          Verwerfen
-                        </button>
-                      </>
-                    ) : (
-                      <span className="text-xs text-anthracite-light">{sg.status === "accepted" ? "Übernommen – im nächsten Schritt bearbeitbar" : "Verworfen"}</span>
-                    )}
-                  </div>
-                </li>
-              ))}
+                    <div className="mt-2 flex gap-2">
+                      {status === "open" ? (
+                        <>
+                          <button onClick={() => setStatus(ids, "accepted")} className="rounded-lg bg-lawn px-3 py-1.5 text-xs font-semibold text-white">
+                            Übernehmen
+                          </button>
+                          <button onClick={() => setStatus(ids, "discarded")} className="rounded-lg border border-black/15 px-3 py-1.5 text-xs font-semibold">
+                            Verwerfen
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="text-xs text-anthracite-light">{status === "accepted" ? "Übernommen – im nächsten Schritt bearbeitbar" : "Verworfen"}</span>
+                          <button onClick={() => setStatus(ids, "open")} className="ml-auto text-xs underline">
+                            Rückgängig
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           </section>
 
@@ -161,7 +223,7 @@ export default function AnalysisPanel({ state, update, set }: Props) {
           </section>
 
           <p className="text-xs text-anthracite-light">
-            Quellen: Nutzungsflächen und Grundstücke BEV – Digitale Katastralmappe (CC BY 4.0); Gelände BEV – ALS DTM 1 m (CC BY 4.0). Katasterdaten und Luftbilder können veraltet sein.
+            Quellen: Grundstücke und Gebäude BEV – Digitale Katastralmappe; Höhen BEV – ALS Gelände- und Oberflächenmodell 1 m; Luftbild basemap.at (alle CC BY 4.0). Daten und Luftbilder können veraltet sein.
           </p>
           <button onClick={() => void run()} className="text-sm text-anthracite-light underline underline-offset-4">
             Analyse neu starten
@@ -208,7 +270,7 @@ function TerrainSummary({ t }: { t: TerrainResult }) {
       </div>
       <p className="text-xs text-anthracite-light">
         Höhe {fmt0.format(s.minElevation)}–{fmt0.format(s.maxElevation)} m · Datenqualität: {qualityText}
-        {t.dataDate ? ` · Stand ${t.dataDate}` : ""}. Ausgewertet wurde der Grundstücksausschnitt; die Auswertung je Mähzone folgt bei der Empfehlung.
+        {t.dataDate ? ` · Stand ${t.dataDate}` : ""}. {t.basis === "lawn" ? "Ausgewertet wurde die erkannte Rasenfläche." : "Ausgewertet wurde das Grundstück."}
       </p>
     </div>
   );
