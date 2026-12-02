@@ -29,7 +29,8 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
  * Anfrage versenden: Mail mit Datentabelle und PDF an das Büro.
  * Es wird NICHTS gespeichert (keine Datenbank, keine Datei, kein Log mit Kundendaten).
  *
- * SMTP-Zugang über Umgebungsvariablen (World4you): SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, INQUIRY_TO.
+ * Versand bevorzugt über das PHP-Mail-Skript auf dem World4you-Webspace (MAIL_RELAY_URL, MAIL_RELAY_SECRET, siehe deploy/world4you),
+ * sonst per SMTP (SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, INQUIRY_TO).
  * Ohne Konfiguration antwortet die Route mit 503, der Browser bietet dann PDF-Download und Mailprogramm an.
  */
 export async function POST(req: Request) {
@@ -52,8 +53,9 @@ export async function POST(req: Request) {
   const pdfBuf = Buffer.from(await pdf.arrayBuffer());
   if (pdfBuf.subarray(0, 5).toString() !== "%PDF-") return NextResponse.json({ error: "pdf" }, { status: 400 });
 
-  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM } = process.env;
-  if (!SMTP_HOST || !MAIL_FROM) return NextResponse.json({ error: "mail_unconfigured" }, { status: 503, headers: NO_STORE });
+  const { SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, MAIL_FROM, MAIL_RELAY_URL, MAIL_RELAY_SECRET } = process.env;
+  const relay = !!MAIL_RELAY_URL && (MAIL_RELAY_SECRET?.length ?? 0) >= 32;
+  if (!relay && (!SMTP_HOST || !MAIL_FROM)) return NextResponse.json({ error: "mail_unconfigured" }, { status: 503, headers: NO_STORE });
   const to = process.env.INQUIRY_TO || COMPANY.email;
 
   let summary: [string, string][] = [];
@@ -78,6 +80,29 @@ export async function POST(req: Request) {
     .join("")}</table>
 <p style="color:#777;font-size:12px">Diese Anfrage wurde nicht gespeichert. Einwilligung zur Kontaktaufnahme wurde erteilt.</p>`;
 
+  const subject = `Mähroboter-Anfrage ${f.number} – ${f.name.replace(/[\r\n]/g, " ")}`;
+  const replyTo = `${f.name.replace(/[<>"\r\n,;]/g, "")} <${f.email}>`;
+  const filename = `Maehroboter-Planung-${f.number}.pdf`;
+
+  if (relay) {
+    // Versand über das Mail-Skript auf dem World4you-Webspace (PHP mail(), kein SMTP-Konto nötig).
+    // Empfänger steht fest im Skript, hier wird nur der Inhalt übergeben.
+    const body = new FormData();
+    body.set("subject", subject);
+    body.set("replyTo", replyTo);
+    body.set("text", rows.map(([k, v]) => `${k}: ${v}`).join("\n"));
+    body.set("html", html);
+    body.set("pdf", new Blob([new Uint8Array(pdfBuf)], { type: "application/pdf" }), filename);
+    try {
+      const r = await fetch(MAIL_RELAY_URL!, { method: "POST", headers: { "X-Relay-Token": MAIL_RELAY_SECRET! }, body, signal: AbortSignal.timeout(20_000) });
+      if (!r.ok) throw new Error(String(r.status));
+    } catch (e) {
+      console.error(`Anfrage ${f.number}: Mail-Skript fehlgeschlagen (${(e as Error).message})`);
+      return NextResponse.json({ error: "mail_failed" }, { status: 502, headers: NO_STORE });
+    }
+    return NextResponse.json({ ok: true, number: f.number }, { headers: NO_STORE });
+  }
+
   try {
     const transport = nodemailer.createTransport({
       host: SMTP_HOST,
@@ -88,11 +113,11 @@ export async function POST(req: Request) {
     await transport.sendMail({
       from: MAIL_FROM,
       to,
-      replyTo: `${f.name.replace(/[<>"\r\n]/g, "")} <${f.email}>`,
-      subject: `Mähroboter-Anfrage ${f.number} – ${f.name.replace(/[\r\n]/g, " ")}`,
+      replyTo,
+      subject,
       text: rows.map(([k, v]) => `${k}: ${v}`).join("\n"),
       html,
-      attachments: [{ filename: `Maehroboter-Planung-${f.number}.pdf`, content: pdfBuf, contentType: "application/pdf" }],
+      attachments: [{ filename, content: pdfBuf, contentType: "application/pdf" }],
     });
   } catch {
     // keine Kundendaten ins Log schreiben
