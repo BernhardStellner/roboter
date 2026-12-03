@@ -8,6 +8,7 @@ import { RECOMMEND_RULES } from "@/lib/recommend/engine";
 export interface PublicSettings {
   installation: InstallationConfig;
   reserveBasePercent: number;
+  reserveByBrand?: Record<string, number>;
 }
 
 /** Produkte und öffentliche Preisregeln (aus dem Admin) einmal laden */
@@ -27,6 +28,10 @@ export function useCatalog() {
     };
   }, []);
   const reserve = data?.settings?.reserveBasePercent;
-  const rules = useMemo(() => (reserve != null ? { ...RECOMMEND_RULES, reserveBasePercent: Math.max(25, reserve) } : RECOMMEND_RULES), [reserve]);
+  const byBrand = data?.settings?.reserveByBrand;
+  const rules = useMemo(
+    () => ({ ...RECOMMEND_RULES, reserveBasePercent: reserve != null ? Math.max(25, reserve) : RECOMMEND_RULES.reserveBasePercent, reserveByBrand: byBrand ?? {} }),
+    [reserve, byBrand],
+  );
   return { products: data?.products ?? null, rules };
 }

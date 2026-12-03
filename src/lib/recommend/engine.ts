@@ -16,6 +16,8 @@ import type { Product } from "@/lib/products/types";
 export const RECOMMEND_RULES = {
   /** Kapazitätsreserve in % auf die Netto-Mähfläche */
   reserveBasePercent: 25,
+  /** Grundreserve je Marke (Hersteller → %), überschreibt reserveBasePercent */
+  reserveByBrand: {} as Record<string, number>,
   /** Zuschlag bei vielen Hindernissen (verwinkelte Fläche) */
   reserveComplexPercent: 10,
   complexObstacleCount: 8,
@@ -61,6 +63,8 @@ export interface Evaluation {
   /** Pluspunkte für den Kunden */
   pros: string[];
   matchesWishes: boolean;
+  /** angewandte Reserve in % (je Marke) */
+  reservePercent: number;
 }
 
 export interface Recommendation {
@@ -77,10 +81,13 @@ export interface Recommendation {
   wishNotMet: boolean;
 }
 
+export type RecommendRules = typeof RECOMMEND_RULES;
+
 const f0 = (v: number) => new Intl.NumberFormat("de-AT", { maximumFractionDigits: 0 }).format(v);
 
-export function reservePercent(i: Pick<RecommendInput, "zoneCount" | "obstacleCount">, r = RECOMMEND_RULES): number {
-  return r.reserveBasePercent + (i.obstacleCount >= r.complexObstacleCount ? r.reserveComplexPercent : 0) + Math.max(0, i.zoneCount - 1) * r.reservePerExtraZonePercent;
+export function reservePercent(i: Pick<RecommendInput, "zoneCount" | "obstacleCount">, r: RecommendRules = RECOMMEND_RULES, manufacturer?: string): number {
+  const base = manufacturer != null && r.reserveByBrand?.[manufacturer] != null ? r.reserveByBrand[manufacturer] : r.reserveBasePercent;
+  return base + (i.obstacleCount >= r.complexObstacleCount ? r.reserveComplexPercent : 0) + Math.max(0, i.zoneCount - 1) * r.reservePerExtraZonePercent;
 }
 
 function wireless(p: Product) {
@@ -91,7 +98,7 @@ export function evaluate(p: Product, i: RecommendInput, r = RECOMMEND_RULES): Ev
   const exclusions: string[] = [];
   const warnings: string[] = [];
   const pros: string[] = [];
-  const reserve = reservePercent(i, r);
+  const reserve = reservePercent(i, r, p.manufacturer);
   const required = i.netMowingM2 * (1 + reserve / 100);
 
   // --- Fläche
@@ -147,11 +154,10 @@ export function evaluate(p: Product, i: RecommendInput, r = RECOMMEND_RULES): Ev
     score += w.sales * Math.min(1, Math.max(0, p.salesPriority / 10 + salesBoost * 0.5));
   }
   const risk: Risk = stage === "D" ? "red" : stage === "C" ? "yellow" : "green";
-  return { product: p, stage, risk, score: Math.round(score * 10) / 10, utilization, exclusions, warnings, pros, matchesWishes };
+  return { product: p, stage, risk, score: Math.round(score * 10) / 10, utilization, exclusions, warnings, pros, matchesWishes, reservePercent: reserve };
 }
 
 export function recommend(products: Product[], i: RecommendInput, r = RECOMMEND_RULES): Recommendation {
-  const reserve = reservePercent(i, r);
   // nicht verkaufbare Modelle gar nicht erst anzeigen
   const offered = products.filter((p) => p.active && p.salesMode !== "unavailable" && p.salesMode !== "do_not_recommend");
   const evals = offered.map((p) => evaluate(p, i, r));
@@ -179,6 +185,8 @@ export function recommend(products: Product[], i: RecommendInput, r = RECOMMEND_
     risk = "red";
     riskText = "Für diese Fläche passt laut Herstellerangaben keines der Modelle. Wir beraten Sie gerne persönlich.";
   }
+  // Reserve der Empfehlung (Marke des empfohlenen Modells), sonst allgemeine Reserve
+  const reserve = primary?.reservePercent ?? reservePercent(i, r);
   return {
     requiredAreaM2: i.netMowingM2 * (1 + reserve / 100),
     reservePercent: reserve,

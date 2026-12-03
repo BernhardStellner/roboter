@@ -176,6 +176,13 @@ switch ($action) {
         if (!($maxKm === null || $num($maxKm, 0, 1000))) fail('Einsatzgebiet ungültig.');
         if (!in_array($t['rounding'] ?? '', ['cent', '10cent', '50cent', 'euro'], true) || !in_array($t['kmRounding'] ?? 'none', ['none', 'ceil_0_1', 'ceil_1'], true)) fail('Rundung ungültig.');
         if (!$num($d['reserveBasePercent'] ?? null, 25, 100)) fail('Reserve: mindestens 25 %.');
+        $byBrand = [];
+        foreach (($d['reserveByBrand'] ?? []) as $brand => $pct) {
+            if (!is_string($brand) || strlen($brand) > 60 || count($byBrand) >= 30) fail('Reserve je Marke ungültig.');
+            if ($pct === null || $pct === '') continue;
+            if (!$num($pct, 0, 100)) fail('Reserve je Marke: 0 bis 100 %.');
+            $byBrand[$brand] = (int)$pct;
+        }
         $cur = read_json('einstellungen.json');
         $new = [
             'installation' => ['minutes' => (int)$i['minutes'], 'centsPerMinute' => (int)$i['centsPerMinute']],
@@ -185,6 +192,7 @@ switch ($action) {
                 'rounding' => $t['rounding'], 'kmRounding' => $t['kmRounding'] ?? 'none', 'freeTravel' => !empty($t['freeTravel']),
             ],
             'reserveBasePercent' => (int)$d['reserveBasePercent'],
+            'reserveByBrand' => $byBrand,
             'logo' => $cur['logo'] ?? null,
         ];
         write_json('einstellungen.json', $new);

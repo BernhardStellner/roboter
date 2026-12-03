@@ -5,6 +5,6 @@ export async function GET() {
   const { products, settings } = await loadSiteData();
   return Response.json({
     products: products.filter((p) => p.active && p.salesMode !== "unavailable"),
-    settings: { installation: settings.installation, reserveBasePercent: settings.reserveBasePercent },
+    settings: { installation: settings.installation, reserveBasePercent: settings.reserveBasePercent, reserveByBrand: settings.reserveByBrand ?? {} },
   });
 }

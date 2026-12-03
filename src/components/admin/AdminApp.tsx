@@ -7,6 +7,7 @@ import { deletedProducts } from "@/lib/products/merge";
 import type { AdminSettings } from "@/lib/admin/types";
 import type { Product } from "@/lib/products/types";
 import { loadSiteData } from "@/lib/site-data";
+import { MANUFACTURERS } from "@/components/planner/usePlanState";
 
 type Settings = AdminSettings;
 type Row = Pick<Product, "id" | "active" | "salesPriority" | "salesMode" | "priceCents" | "installationCents" | "articleNumber" | "areaPerHourM2" | "maxSlopePercent" | "maxEdgeSlopePercent">;
@@ -503,11 +504,30 @@ function SettingsTab({ flash }: { flash: Flash }) {
           Aktion: Anfahrt kostenlos
         </label>
       </Card>
-      <Card title="Empfehlung" hint="Aufschlag auf die eingezeichnete Mähfläche, damit der Roboter nicht am Limit läuft. Mindestens 25 %.">
+      <Card title="Empfehlung" hint="Aufschlag auf die eingezeichnete Mähfläche, damit der Roboter nicht am Limit läuft. Je Marke anpassbar, z. B. wenn die Herstellerangaben einer Marke knapp oder großzügig sind. Leer = allgemeine Reserve.">
         <label className="text-sm">
-          Reserve %
+          Allgemeine Reserve % (mind. 25)
           <input type="number" min={25} max={100} value={s.reserveBasePercent} onChange={(e) => setS({ ...s, reserveBasePercent: Math.max(25, Math.round(Number(e.target.value) || 25)) })} className={inp} />
         </label>
+        {MANUFACTURERS.map((m) => (
+          <label key={m} className="text-sm">
+            Reserve {m} %
+            <input
+              type="number"
+              min={0}
+              max={100}
+              placeholder={String(s.reserveBasePercent)}
+              value={s.reserveByBrand?.[m] ?? ""}
+              onChange={(e) => {
+                const next = { ...(s.reserveByBrand ?? {}) };
+                if (e.target.value.trim() === "") delete next[m];
+                else next[m] = Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0)));
+                setS({ ...s, reserveByBrand: next });
+              }}
+              className={inp}
+            />
+          </label>
+        ))}
       </Card>
       <div>
         <button className="rounded-xl bg-accent px-6 py-3 font-bold text-white">Speichern</button>

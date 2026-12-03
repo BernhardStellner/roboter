@@ -117,7 +117,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
                     const h = mowHours(areas.netMowingM2, p.areaPerHourM2);
                     return h != null ? [["Mähzeit (theoretisch)", `${formatMowTime(h)} je Durchgang (${fmt0.format(areas.netMowingM2)} m² ÷ ${p.areaPerHourM2} m²/h inkl. Ladepausen)`]] : [];
                   })(),
-                  ["Auslastung inkl. Reserve", chosenE.utilization != null ? `${fmt0.format(chosenE.utilization * 100)} % (Reserve ${rec.reservePercent} %)` : "unbekannt"],
+                  ["Auslastung inkl. Reserve", chosenE.utilization != null ? `${fmt0.format(chosenE.utilization * 100)} % (Reserve ${chosenE.reservePercent} %)` : "unbekannt"],
                   ["Artikelnummer", p.articleNumber ?? "–"],
                 ],
                 pros: chosenE.pros,

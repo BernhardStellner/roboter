@@ -8,6 +8,8 @@ export interface AdminSettings {
   travel: TravelPricingConfig;
   /** Grundreserve auf die Mähfläche in % (mindestens 25) */
   reserveBasePercent: number;
+  /** Reserve je Marke in % (fehlt = allgemeine Reserve) */
+  reserveByBrand?: Record<string, number>;
   /** hochgeladenes Logo, z. B. "/daten/logo.png?v=…"; leer = Standardlogo */
   logo?: string | null;
 }
@@ -24,6 +26,7 @@ export function normalizeSettings(s: Partial<AdminSettings> | null | undefined):
     installation: { ...DEFAULT_SETTINGS.installation, ...s?.installation },
     travel: { ...DEFAULT_SETTINGS.travel, ...s?.travel },
     reserveBasePercent: Math.max(25, s?.reserveBasePercent ?? DEFAULT_SETTINGS.reserveBasePercent),
+    reserveByBrand: Object.fromEntries(Object.entries(s?.reserveByBrand ?? {}).filter(([, v]) => typeof v === "number" && v >= 0 && v <= 100)),
     logo: typeof s?.logo === "string" && s.logo.startsWith("/daten/") ? s.logo : null,
   };
 }

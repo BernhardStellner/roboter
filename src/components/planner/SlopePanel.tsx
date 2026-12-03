@@ -156,6 +156,18 @@ export default function SlopePanel({ state, set, onShowSpot, onBusy }: Props) {
               Steilste Stelle auf der Karte zeigen
             </button>
           )}
+          <section className="rounded-2xl bg-surface p-4 text-sm">
+            <p className="font-semibold">Mobilnetz am Grundstück</p>
+            <p className="mt-1 text-anthracite-light">
+              Kabellose Mähroboter (Satellit/RTK) und die App-Steuerung brauchen meist Mobilnetz. Die Abdeckung können Sie auf den Karten der Netzbetreiber prüfen:
+            </p>
+            <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+              <a className="underline" href="https://www.a1.net/hilfe-support/netzabdeckung/" target="_blank" rel="noopener noreferrer">A1</a>
+              <a className="underline" href="https://www.magenta.at/netz/" target="_blank" rel="noopener noreferrer">Magenta</a>
+              <a className="underline" href="https://www.drei.at/de/info/netzabdeckung/" target="_blank" rel="noopener noreferrer">Drei</a>
+              <a className="underline" href="https://www.breitbandatlas.gv.at/" target="_blank" rel="noopener noreferrer">Breitbandatlas</a>
+            </p>
+          </section>
           <p className="text-xs text-anthracite-light">Quelle: BEV – Geländemodell 1 m (CC BY 4.0). Kleine Böschungen und Mauern sind nur ungefähr erfasst.</p>
         </>
       )}

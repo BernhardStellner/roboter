@@ -132,3 +132,14 @@ describe("Wünsche als Filter", () => {
     for (const e of [r.primary!, ...r.alternatives]) expect(e.product.navigation.some((n) => n !== "wire")).toBe(true);
   });
 });
+
+import { RECOMMEND_RULES as RR, reservePercent as rp } from "@/lib/recommend/engine";
+import { describe as dd, expect as ee, test as tt } from "vitest";
+dd("Reserve je Marke", () => {
+  tt("Markenwert ersetzt die allgemeine Reserve", () => {
+    const r = { ...RR, reserveByBrand: { Kress: 40, Gardena: 10 } };
+    ee(rp({ zoneCount: 1, obstacleCount: 0 }, r, "Kress")).toBe(40);
+    ee(rp({ zoneCount: 2, obstacleCount: 0 }, r, "Gardena")).toBe(15);
+    ee(rp({ zoneCount: 1, obstacleCount: 0 }, r, "Husqvarna")).toBe(25);
+  });
+});
