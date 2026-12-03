@@ -4,15 +4,34 @@ import { useCallback, useEffect, useRef } from "react";
 import type { LonLat } from "@/lib/geo/projection";
 import { decodeRLE, gridCorners, gridProjection, metersPerPixel, MOW, NO_MOW, NONE, stampLine, type PaintGrid, type PaintGridMeta } from "@/lib/paint/mask";
 
-export type PaintTool = "mow" | "nomow" | "erase" | "pan";
+export type PaintTool = "mow" | "erase" | "pan";
 export interface PaintState extends PaintGridMeta {
   rle: string;
 }
 
-const COLORS: Record<number, [number, number, number, number]> = {
-  [MOW]: [76, 175, 80, 150],
-  [NO_MOW]: [120, 120, 120, 190],
-};
+const GREY: [number, number, number, number] = [120, 120, 120, 190];
+/** Deckkraft der Rasentextur (leicht durchsichtig, das Luftbild bleibt erkennbar) */
+const LAWN_ALPHA = 140;
+
+/** einfacher, fester Zufallswert je Zelle (0–1), damit die Textur beim Neuzeichnen gleich bleibt */
+function hash(c: number, r: number): number {
+  let h = (c * 374761393 + r * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967295;
+}
+
+/**
+ * Virtuelle Wiese: diagonale Mähstreifen (ca. 1,2 m breit) mit Halm-Körnung und leichten Farbflecken.
+ * Die Farbe hängt nur von der Weltposition ab, so passt die Textur über Striche hinweg nahtlos zusammen.
+ */
+function lawnColor(c: number, r: number, res: number): [number, number, number, number] {
+  const x = c * res, y = r * res;
+  const stripe = Math.floor((x + y * 0.35) / 1.2) % 2 === 0 ? 1 : 0;
+  const patch = Math.sin(x * 0.9) * Math.cos(y * 0.7) * 0.5 + Math.sin(x * 0.23 + y * 0.31) * 0.5;
+  const grain = hash(c, r) - 0.5;
+  const l = stripe * 20 + patch * 10 + grain * 28;
+  return [Math.max(0, Math.min(255, 72 + l * 0.6)), Math.max(0, Math.min(255, 150 + l)), Math.max(0, Math.min(255, 52 + l * 0.4)), LAWN_ALPHA];
+}
 
 type Opts = {
   map: MLMap | null;
@@ -51,7 +70,8 @@ export function usePaintEditor({ map, mapReady, active, paint, tool, sizePx, onS
     for (let r = 0; r < h; r++) {
       for (let c = 0; c < w; c++) {
         const v = g.data[(r + r0) * g.w + c + c0];
-        if (v !== NONE) img.data.set(COLORS[v], (r * w + c) * 4);
+        if (v === MOW) img.data.set(lawnColor(c + c0, r + r0, g.res), (r * w + c) * 4);
+        else if (v === NO_MOW) img.data.set(GREY, (r * w + c) * 4);
       }
     }
     ctx.putImageData(img, c0, r0);
@@ -101,7 +121,7 @@ export function usePaintEditor({ map, mapReady, active, paint, tool, sizePx, onS
     remove();
     if (!active || !paint || !canvas.current) return;
     m.addSource("paint", { type: "canvas", canvas: canvas.current, coordinates: gridCorners(paint), animate: false });
-    m.addLayer({ id: "paint", type: "raster", source: "paint", paint: { "raster-resampling": "nearest", "raster-fade-duration": 0, "raster-opacity": 1 } }, "parcels-line");
+    m.addLayer({ id: "paint", type: "raster", source: "paint", paint: { "raster-resampling": "linear", "raster-fade-duration": 0, "raster-opacity": 1 } }, "parcels-line");
     repaintMap();
     return remove;
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -134,7 +154,7 @@ export function usePaintEditor({ map, mapReady, active, paint, tool, sizePx, onS
       if (!g) return;
       const { toGrid } = gridProjection(g);
       const radiusM = (sizeRef.current / 2) * metersPerPixel(to[1], m.getZoom());
-      const value = toolRef.current === "mow" ? MOW : toolRef.current === "nomow" ? NO_MOW : NONE;
+      const value = toolRef.current === "mow" ? MOW : NONE;
       const rect = stampLine(g, toGrid(last ?? to), toGrid(to), radiusM, value);
       last = to;
       if (!rect) return;

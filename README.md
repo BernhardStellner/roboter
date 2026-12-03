@@ -10,70 +10,64 @@ Zieldomain: https://roboter.roth-wt.com
 ## Grundprinzip (wie der ROTH-Biegekonfigurator)
 
 - Der Kunde plant ohne Konto. Die Planung bleibt **nur im Browser** (localStorage).
-- Beim Absenden wird im Browser ein PDF erzeugt und zusammen mit den Eckdaten per E-Mail an office@roth-wt.com geschickt. **Der Server speichert nichts** davon.
-- Die Datenbank enthält nur Stammdaten für den kleinen Admin-Bereich: Produkte, Preise, Regeln, Einstellungen, Mitarbeiter-Logins, Logo.
-- Hosting auf einem World4you vServer mit Docker (App, PostgreSQL/PostGIS, OSRM), Mails über World4you-SMTP.
+- Beim Absenden wird im Browser ein PDF erzeugt und mit den Eckdaten über **formsubmit.co** per E-Mail an **garten@roth-wt.com** geschickt, genau wie beim Biegekonfigurator. Kein SMTP, **nichts wird gespeichert**.
+- Die Seite ist eine **statische Website** auf dem World4you-Webspace (FTP). Kein Node-Server, kein vServer, keine Datenbank.
+- Karte, Kataster, Geländehöhen, Adresssuche und Anfahrt ruft der Browser direkt bei den offenen Diensten ab (alle erlauben das, geprüft 2026-12-02).
+- Der Admin-Bereich ist ein kleines PHP-Skript (`/admin-api/`), das nur Produktpflege, Preisregeln, Fotos und Logo als Dateien in `/daten/` ablegt.
 
 ## Stand
 
 | Bereich | Status |
 |---|---|
-| Landingpage `/` mit ROTH-Logo | ✅ |
-| Planer Schritt 1 Standort | ✅ Adresssuche, Luftbild/Karte, Grundstück aus Kataster, Bestätigung, manueller Modus |
-| Planer Schritt 2 Hersteller | ✅ |
-| Planer Schritt 3 Analyse | ✅ Gebäude, befestigte Flächen, Garten als Vorschlag aus dem Kataster; Steigung aus dem Geländemodell |
-| Planer Schritt 4 Flächen | ✅ Zeichen-Editor (Zonen, Hindernisse, Durchgänge, Punkte, Messen, Snapping, Grenzkorrektur), Live-Kennzahlen |
-| Empfehlung, Simulation, Kalkulation | ⏳ Phase 3/4 |
-| Anfrage per E-Mail mit PDF | ⏳ Phase 5 |
-| Admin (Produkte, Preise, Regeln, Logo-Upload) | ⏳ Phase 3/5 |
-| API `/api/geocode`, `/api/parcels`, `/api/landuse`, `/api/elevation`, `/api/route` | ✅ live getestet |
-| Kernlogik | ✅ 22 Unit-Tests |
-| Datenbankschema (nur Stammdaten) | ✅ Migration, Seed, Rauchtest |
+| Planer: Standort, Flächen, Analyse, Hersteller, Empfehlung, Anfrage | ✅ |
+| Anfrage mit PDF an garten@roth-wt.com (formsubmit.co) | ✅ |
+| Admin: Produkte, Preise, Steigung, Mähleistung, Fotos, Preisregeln, CSV, Logo | ✅ (PHP) |
+| Analyse: Steigung (robust, vom Kunden korrigierbar), 3D-Geländemodell zum Einblenden (BEV ALS DTM, CC BY 4.0, Kacheln im Browser erzeugt) | ✅ |
+| Statischer Export für FTP | ✅ `npm run build` → Ordner `out/` |
+
+## Auf World4you hochladen (FTP)
+
+1. `npm install --legacy-peer-deps` und `npm run build`. Ergebnis: Ordner **`out/`**.
+2. Per FTP den **Inhalt** von `out/` in das Verzeichnis der Subdomain `roboter.roth-wt.com` hochladen, inklusive der versteckten Datei `.htaccess`.
+3. Im selben Verzeichnis einen Ordner **`daten`** anlegen (beschreibbar für PHP, meist automatisch). Darin eine **leere Datei `EINRICHTEN`** anlegen.
+4. `https://roboter.roth-wt.com/admin/` öffnen und das Admin-Passwort festlegen. Die Datei `EINRICHTEN` wird danach automatisch gelöscht.
+5. Einmal eine Testanfrage absenden. formsubmit.co schickt beim ersten Mal eine **Bestätigungsmail an garten@roth-wt.com**. Den Link darin anklicken, erst danach kommen die Anfragen an.
+
+Bei späteren Updates nur den Inhalt von `out/` erneut hochladen (als ein Paket: `cd out && zip -r ../roboter-update.zip .`; enthält keinen `daten`-Ordner). Den Ordner **`daten/` nie überschreiben oder löschen**, dort liegen Preise, Fotos, Logo und das Admin-Passwort.
+Passwort vergessen: per FTP `daten/zugang.php` löschen, `daten/EINRICHTEN` anlegen, Schritt 4 wiederholen.
+
+Voraussetzung am Webspace: PHP 8 (Standard bei World4you), HTTPS-Zertifikat für die Subdomain.
 
 ## Lokal starten
 
-Voraussetzungen: Node.js 22, npm.
+Voraussetzungen: Node.js 22, npm; für den Admin lokal zusätzlich PHP 8.
 
 ```bash
 npm install --legacy-peer-deps
-cp .env.example .env.local   # Standardwerte reichen für die Entwicklung
-npm run dev                  # http://localhost:3000
+npm run dev                  # http://localhost:3000 (Planer; Admin braucht PHP)
+npm run build && php -S localhost:8080 -t out   # wie am Webspace, inkl. Admin
 npm test                     # Unit-Tests (Vitest)
 npm run typecheck && npm run lint
 ```
 
-Hinter einem Firmen-Proxy: Node nutzt `HTTPS_PROXY` nur mit `NODE_USE_ENV_PROXY=1`.
+## Admin-Bereich (`/admin/`)
 
-### Datenbank lokal (optional)
+- Anmeldung mit einem Passwort (PBKDF2-Hash, Sitzungs-Cookie, max. 5 Fehlversuche je 15 Minuten, Schutz gegen fremde Seiten).
+- **Produkte:** UVP, Installationspreis, Artikelnummer, aktiv, Verkaufsmodus, Priorität, Steigung, Mähleistung (m²/h), Foto-Upload; eigene Modelle anlegen, Modelle löschen und wiederherstellen.
+- **Preisregeln:** Installation (Minuten × Minutenpreis, Standard 150 × 1,50 €), Anfahrt (Kilometersatz, Mindestbetrag, Einsatzgebiet, Rundung, Aktion), Reserve (mind. 25 %).
+- **Import / Export:** Preisliste als CSV für Excel herunterladen, geändert hochladen, Änderungen vor dem Übernehmen prüfen.
+- **Logo** austauschen.
+- Gespeichert wird nur in `/daten/` (JSON und Bilder). Keine Datenbank, keine Kundendaten.
 
-```bash
-createdb roth
-psql -d roth -f db/migrations/001_init.sql -f db/seed.sql -f scripts/db-smoke-test.sql
-```
+## Betriebskosten
 
-## Umgebungsvariablen
-
-Siehe [.env.example](.env.example). Wichtig: Variablen ohne `NEXT_PUBLIC_` bleiben serverseitig; Passwörter und Schlüssel nie ins Frontend.
-
-| Variable | Pflicht ab | Zweck |
+| Posten | Bedarf | Kosten |
 |---|---|---|
-| `NEXT_PUBLIC_SITE_URL` | Phase 1 | Canonical, Sitemap |
-| `BEV_KATASTER_WMS_URL`, `BEV_ALS_BASE_URL`, `BEV_ALS_STICHTAG` | Phase 1 (Defaults vorhanden) | Geodaten BEV |
-| `ROUTING_BASE_URL`, `GEOCODING_BASE_URL` | Phase 1 (Demo-Defaults) | Für Produktion eigene Instanzen |
-| `DATABASE_URL` | Phase 3 | Stammdaten-Datenbank |
-| `BRAND_DIR` | optional | Ordner für ein hochgeladenes Logo |
-| `SMTP_*`, `MAIL_FROM`, `MAIL_NOTIFY_TO` | Phase 5 | Anfrage-Mail mit PDF |
-| `APP_SECRET` | Phase 5 | Sitzungs-Cookies im Admin |
+| World4you-Webspace mit PHP | bestehendes Paket von roth-wt.com | 0 zusätzlich |
+| Mailversand | formsubmit.co (wie Biegekonfigurator) | 0 |
+| Domain/DNS | Subdomain von roth-wt.com | 0 |
 
-## Voraussichtliche externe Betriebskosten
-
-Richtwerte laut öffentlichen Preisseiten der Anbieter (Stand meines Wissens, **vor Vertragsabschluss prüfen**). Geodaten (basemap.at, BEV) sind kostenlos.
-
-| Posten | Bedarf | Richtwert |
-|---|---|---|
-| World4you vServer (Docker: App, Datenbank, OSRM) | Paket M empfohlen, OSRM für Österreich braucht einige GB RAM | ca. 27 EUR/Monat laut World4you-Preisseite, vor Bestellung prüfen |
-| E-Mail | bestehendes World4you-Mailkonto per SMTP | 0 |
-| Domain/DNS | Subdomain von roth-wt.com | 0 (bestehende Domain) |
+Hinweis: Adresssuche (Photon) und Anfahrtsberechnung (OSRM-Demo) sind kostenlose öffentliche Dienste ohne Verfügbarkeitszusage. Fällt einer aus, zeigt der Planer das an (Karte manuell verschieben bzw. „Anfahrt wird noch kalkuliert“).
 
 ## Lizenzen und Namensnennung
 
@@ -88,3 +82,10 @@ npm test
 
 Testdaten in `src/lib/__tests__` sind synthetisch (Rechtecke), keine echten Kundengrundstücke. Abgedeckt: Szenarien 1, 2, 4 und Teile von 8 aus den Abnahmekriterien,
 Fahrtkosten-Beispiel (28 km → 33,60 EUR), Kostenschätzung (2.081,60 EUR), USt-Aufteilung, Steigung auf geneigter Ebene.
+
+## Impressum, Datenschutz, Quellen
+
+- `/impressum` zeigt die fixen Firmendaten aus `src/lib/config/company.ts` und die im Admin (Reiter „Impressum“) gepflegten Angaben wie Firmenbuch, UID und Kammer. Leere Felder erscheinen rot als „bitte ergänzen“. Gespeichert wird in `/daten/einstellungen.json` unter `legal`.
+- `/datenschutz` beschreibt genau, was der Planer tut: keine Speicherung am Server, localStorage im Browser, Versand über formsubmit.co (USA, mit ausdrücklicher Einwilligung) und die direkt aufgerufenen Geodienste.
+- Die Datenquellen und Lizenzen (basemap.at, BEV, OpenStreetMap) stehen in `src/lib/config/legal.ts`. Sie erscheinen im Footer, im Impressum, im Planer und im PDF.
+- Beide Texte sind Entwürfe und müssen vor dem Livegang rechtlich geprüft werden.

@@ -5,6 +5,7 @@ import type { GardenPlan } from "@/lib/geo/types";
 import type { Suggestion } from "@/lib/geo/suggestions";
 import type { SlopeStats } from "@/lib/terrain/slope";
 import type { PaintState } from "./usePaintEditor";
+import type { TravelCostResult } from "@/lib/pricing/travel";
 
 export interface TerrainResult {
   stats: SlopeStats;
@@ -38,6 +39,8 @@ export interface SlopeAnalysis {
   heatmap: { w: number; h: number; corners: [number, number][]; classes: string } | null;
 }
 
+export type SlopeLevel = "flat" | "hilly" | "steep" | "verysteep";
+
 export const MANUFACTURERS = ["Husqvarna", "Segway Navimow", "Kress", "Gardena"] as const;
 
 export interface PlanState {
@@ -48,6 +51,8 @@ export interface PlanState {
   /** im Schritt „Flächen“: erst erkannte Flächen prüfen, dann bearbeiten */
   areasPhase: "check" | "edit";
   slope: SlopeAnalysis | null;
+  /** Einschätzung des Kunden, ersetzt die erkannte Steigung (gilt nur für denselben Planstand) */
+  slopeOverride: { forKey: string; level: SlopeLevel } | null;
   /** gemalte Flächen (Grün = mähen, Grau = nicht mähen), Grundlage für Zonen und Hindernisse */
   paint: PaintState | null;
   address: { label: string; position: LonLat } | null;
@@ -56,6 +61,10 @@ export interface PlanState {
   noPreference: boolean;
   /** Begrenzungskabel bevorzugt, kabellos bevorzugt oder egal */
   wirePreference: "wire" | "wireless" | "any";
+  /** vom Kunden gewähltes Modell (Standard: Empfehlung) */
+  selectedProductId: string | null;
+  /** Anfahrt vom Firmenstandort (Straßenentfernung) */
+  travel: { forPos: string; result: TravelCostResult } | null;
   plan: GardenPlan;
   /** Kunde hat bestätigt, dass die gewählten Grundstücke stimmen */
   parcelsConfirmed: boolean;
@@ -73,11 +82,14 @@ export const EMPTY_STATE: PlanState = {
   step: 0,
   areasPhase: "check",
   slope: null,
+  slopeOverride: null,
   paint: null,
   address: null,
   manufacturers: [],
-  noPreference: false,
+  noPreference: true,
   wirePreference: "any",
+  selectedProductId: null,
+  travel: null,
   plan: { parcels: [], zones: [], obstacles: [], corridors: [], points: [] },
   parcelsConfirmed: false,
   manualMode: false,

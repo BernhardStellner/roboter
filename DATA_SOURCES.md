@@ -12,7 +12,7 @@ Wo etwas nicht geprüft werden konnte, steht das ausdrücklich dabei.
 | Straßenkarte | basemap.at `geolandbasemap` (WMTS) | ✅ verifiziert | CC BY 4.0 (wie oben) | `basemap.ts` |
 | Grundstücksgrenzen | BEV Digitale Katastralmappe, WMS `BEVdataKAT` (GetFeatureInfo) | ✅ verifiziert | CC BY 4.0 (laut BEV-Metadaten) | `src/lib/providers/bev-parcels.ts` |
 | Nutzungsflächen (u. a. Gebäude, Gärten) | BEV WMS Layer `DKM_NFL` | ✅ verifiziert, Nutzungscodes zugeordnet | CC BY 4.0 | `src/lib/providers/bev-landuse.ts` |
-| Geländehöhe (DGM 1 m) | BEV ALS-Höhenraster DTM, Cloud-Optimized GeoTIFF | ✅ verifiziert, Stichtag 15.09.2025 | CC BY 4.0 | `src/lib/providers/bev-elevation.ts` |
+| Geländehöhe (DGM 1 m) | BEV ALS-Höhenraster DTM, Cloud-Optimized GeoTIFF | ✅ verifiziert, Stichtag 15.09.2025 | CC BY 4.0 | `src/lib/providers/bev-elevation.ts`, 3D-Ansicht `src/lib/terrain/terrain3d.ts` (Kacheln im Browser, Attribution in der Karte) |
 | Oberflächenhöhe (DOM 1 m) | BEV ALS-Höhenraster DSM, Cloud-Optimized GeoTIFF, gleiche Kachelung wie DTM | ✅ verifiziert (Range-Requests), Stichtag 15.09.2025 | CC BY 4.0 | `bev-elevation.ts` (model DSM) |
 | Luftbildfarbe für die Erkennung | basemap.at Orthofoto Zoom 19, serverseitig ausgewertet | ✅ verifiziert | CC BY 4.0, Namensnennung wie oben | `src/lib/providers/ortho-sampler.ts` |
 | Geländehöhe Ersatz (10 m) | Land NÖ OGD „Digitales Geländemodell – 10m“ | 📄 laut OGD-Liste vorhanden, nicht heruntergeladen | Quellenangabe „NÖGIS, Land NÖ“ | Fallback, Phase 3 |

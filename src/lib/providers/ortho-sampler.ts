@@ -1,4 +1,3 @@
-import "server-only";
 import jpeg from "jpeg-js";
 import type { LonLat } from "@/lib/geo/projection";
 import { basemapProvider } from "./basemap";

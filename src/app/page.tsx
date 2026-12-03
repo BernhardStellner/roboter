@@ -1,11 +1,13 @@
+import BrandLogo from "@/components/BrandLogo";
 import Link from "next/link";
+import SiteFooter from "@/components/legal/SiteFooter";
 import { COMPANY } from "@/lib/config/company";
 
 const STEPS = [
   { n: "1", title: "Adresse eingeben", text: "Wir zeigen Ihr Grundstück auf dem aktuellen Luftbild." },
   { n: "2", title: "Rasen einzeichnen", text: "Mähflächen und Hindernisse mit wenigen Fingertipps markieren." },
   { n: "3", title: "Passende Geräte sehen", text: "Wir prüfen Fläche, Steigung und Engstellen und empfehlen geeignete Modelle." },
-  { n: "4", title: "Kosten & Wunschtermin", text: "Gesamtkosten inklusive Installation und Anfahrt – unverbindlich anfragen." },
+  { n: "4", title: "Kosten & Wunschtermin", text: "Gesamtkosten inklusive Installation und Anfahrt – unverbindliche Anfrage für ein individuelles Angebot." },
 ];
 
 const BENEFITS = [
@@ -55,9 +57,8 @@ export default function Home() {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="border-b border-black/5">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          {/* Logo: vom Kunden bereitgestellt; austauschbar über den Admin-Bereich (Route /brand/logo) */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/brand/logo" alt="ROTH powered by LET'S DOIT" width={160} height={100} className="h-14 w-auto md:h-16" />
+          {/* Logo: vom Kunden bereitgestellt; austauschbar im Admin-Bereich unter „Logo“ */}
+          <BrandLogo width={160} height={100} className="h-14 w-auto max-w-[240px] object-contain md:h-16" />
           <a href={COMPANY.website} className="text-sm underline-offset-4 hover:underline">
             Zur ROTH-Website
           </a>
@@ -137,39 +138,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="bg-anthracite text-white/80">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 text-sm md:grid-cols-3">
-          <div>
-            <p className="font-semibold text-white">{COMPANY.legalName}</p>
-            <p>{COMPANY.street}</p>
-            <p>
-              {COMPANY.postcode} {COMPANY.city}
-            </p>
-            <p>
-              <a className="underline" href={`mailto:${COMPANY.email}`}>
-                {COMPANY.email}
-              </a>
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-white">Rechtliches</p>
-            {/* Entwürfe – juristische Prüfung ausstehend */}
-            <p>
-              <Link className="underline" href="/datenschutz">Datenschutz (Entwurf)</Link>
-            </p>
-            <p>
-              <Link className="underline" href="/impressum">Impressum (Entwurf)</Link>
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-white">Kartendaten</p>
-            <p>
-              Datenquelle: <a className="underline" href="https://basemap.at">basemap.at</a> (CC BY 4.0) · Kataster und Höhendaten: BEV (CC BY 4.0) · ©
-              OpenStreetMap-Mitwirkende (ODbL)
-            </p>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </main>
   );
 }

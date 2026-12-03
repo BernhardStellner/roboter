@@ -23,3 +23,15 @@
 html, body { height: 100%; }
 body { background: #fff; color: var(--color-anthracite); }
 .maplibregl-ctrl-attrib a { color: inherit; text-decoration: underline; }
+
+/* Suchlauf über das Luftbild während der Auswertung */
+@keyframes scan-line {
+  0% { top: -6rem; }
+  100% { top: 100%; }
+}
+.scan-line {
+  animation: scan-line 1.8s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scan-line { animation: none; display: none; }
+}

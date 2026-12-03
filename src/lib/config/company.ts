@@ -12,6 +12,8 @@ export const COMPANY = {
   city: "Waidhofen an der Thaya",
   country: "Österreich",
   email: "office@roth-wt.com",
+  /** Empfänger der Planer-Anfragen (Versand über formsubmit.co, wie beim Biegekonfigurator) */
+  inquiryEmail: "garten@roth-wt.com",
   website: "https://www.roth-wt.com",
   origin: [15.2771268, 48.8178658] as LonLat,
 };
