@@ -57,7 +57,7 @@ export default function Home() {
       <header className="border-b border-black/5">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
           {/* Logo: vom Kunden bereitgestellt; austauschbar im Admin-Bereich unter „Logo“ */}
-          <BrandLogo width={160} height={100} className="h-14 w-auto md:h-16" />
+          <BrandLogo width={160} height={100} className="h-14 w-auto max-w-[240px] object-contain md:h-16" />
           <a href={COMPANY.website} className="text-sm underline-offset-4 hover:underline">
             Zur ROTH-Website
           </a>

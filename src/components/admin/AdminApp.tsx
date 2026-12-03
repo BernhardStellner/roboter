@@ -1,8 +1,9 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import BrandLogo, { DEFAULT_LOGO } from "@/components/BrandLogo";
-import { toCsv, parseCsv } from "@/lib/admin/csv";
-import { addCustomProduct, adminCall, downloadText, saveProductPatches, saveSettings, uploadImage } from "@/lib/admin/client";
+import { toCsv, parseCsv, readCsvFile } from "@/lib/admin/csv";
+import { addCustomProduct, adminCall, deleteProduct, downloadText, restoreProduct, saveProductPatches, saveSettings, uploadImage } from "@/lib/admin/client";
+import { deletedProducts } from "@/lib/products/merge";
 import type { AdminSettings } from "@/lib/admin/types";
 import type { Product } from "@/lib/products/types";
 import { loadSiteData } from "@/lib/site-data";
@@ -41,7 +42,7 @@ export default function AdminApp() {
     <main className="min-h-dvh bg-surface">
       <header className="sticky top-0 z-10 border-b border-black/5 bg-white">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
-          <BrandLogo className="h-9 w-auto" />
+          <BrandLogo className="h-9 w-auto max-w-[140px] object-contain" />
           <h1 className="font-bold">Admin</h1>
           <nav className="order-last flex w-full gap-1 overflow-x-auto md:order-none md:ml-6 md:w-auto">
             {(
@@ -95,8 +96,38 @@ function ProductsTab({ flash }: { flash: Flash }) {
   const [filter, setFilter] = useState("");
   const [adding, setAdding] = useState(false);
   const [imgV, setImgV] = useState(0);
+  const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [removed, setRemoved] = useState<{ id: string; name: string }[]>([]);
 
-  const load = useCallback(() => loadSiteData(true).then((d) => setProducts(d.products)), []);
+  const load = useCallback(
+    () =>
+      loadSiteData(true).then((d) => {
+        setProducts(d.products);
+        setRemoved(deletedProducts(d.productData));
+      }),
+    [],
+  );
+
+  async function remove(p: Product) {
+    try {
+      await deleteProduct(p.id);
+      setConfirmDel(null);
+      setEdits(({ [p.id]: _drop, ...rest }) => rest); // eslint-disable-line @typescript-eslint/no-unused-vars
+      await load();
+      flash(true, `${p.manufacturer} ${p.model} gelöscht.`);
+    } catch (e) {
+      flash(false, (e as Error).message);
+    }
+  }
+  async function restore(id: string) {
+    try {
+      await restoreProduct(id);
+      await load();
+      flash(true, "Modell wiederhergestellt.");
+    } catch (e) {
+      flash(false, (e as Error).message);
+    }
+  }
   useEffect(() => {
     load().catch((e) => flash(false, e.message));
   }, [load, flash]);
@@ -170,6 +201,9 @@ function ProductsTab({ flash }: { flash: Flash }) {
               <th className="p-3">Aktiv</th>
               <th className="p-3">Verkauf</th>
               <th className="p-3">Priorität</th>
+              <th className="p-3">
+                <span className="sr-only">Löschen</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -243,12 +277,43 @@ function ProductsTab({ flash }: { flash: Flash }) {
                     className="w-20 rounded-lg border border-black/15 px-2 py-1.5"
                   />
                 </td>
+                <td className="p-2 text-right">
+                  {confirmDel === p.id ? (
+                    <div className="flex flex-col items-end gap-1">
+                      <button onClick={() => void remove(p)} className="whitespace-nowrap rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-bold text-white">
+                        Ja, löschen
+                      </button>
+                      <button onClick={() => setConfirmDel(null)} className="text-xs underline">
+                        Abbrechen
+                      </button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setConfirmDel(p.id)} title="Modell löschen" aria-label={`${p.manufacturer} ${p.model} löschen`} className="rounded-lg border border-black/15 px-2.5 py-1.5 text-xs hover:border-red-600 hover:text-red-700">
+                      Löschen
+                    </button>
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="mt-3 text-xs text-anthracite-light">Priorität: höhere Zahl wird unter den technisch passenden Modellen zuerst empfohlen.</p>
+      {removed.length > 0 && (
+        <details className="mt-4 rounded-2xl bg-white p-4 text-sm shadow-sm">
+          <summary className="cursor-pointer font-semibold">Gelöschte Modelle ({removed.length})</summary>
+          <ul className="mt-2 space-y-1">
+            {removed.map((r) => (
+              <li key={r.id} className="flex items-center justify-between gap-3">
+                <span>{r.name}</span>
+                <button onClick={() => void restore(r.id)} className="text-brand underline">
+                  Wiederherstellen
+                </button>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </section>
   );
 }
@@ -476,9 +541,23 @@ const showVal = (k: string, v: unknown) =>
   k.endsWith("Cents") ? (v == null ? "leer" : (Number(v) / 100).toLocaleString("de-AT", { style: "currency", currency: "EUR" })) : typeof v === "boolean" ? (v ? "ja" : "nein") : String(v ?? "leer");
 
 function ImportTab({ flash }: { flash: Flash }) {
-  const [preview, setPreview] = useState<{ changes: Change[]; errors: string[] } | null>(null);
+  const [preview, setPreview] = useState<{ changes: Change[]; errors: string[]; file: string } | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  async function check(text: string) {
+  async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0];
+    e.target.value = ""; // dieselbe Datei kann erneut gewählt werden
+    if (!f) return;
+    setDone(null);
+    try {
+      await check(await readCsvFile(f), f.name);
+    } catch (er) {
+      flash(false, `Datei konnte nicht gelesen werden: ${(er as Error).message}`);
+    }
+  }
+
+  async function check(text: string, file: string) {
     const { products } = await loadSiteData(true);
     const { patches, errors } = parseCsv(text, new Set(products.map((p) => p.id)));
     const byId = new Map(products.map((p) => [p.id, p]));
@@ -489,16 +568,20 @@ function ImportTab({ flash }: { flash: Flash }) {
         return { id, name: `${cur.manufacturer} ${cur.model}`, diff };
       })
       .filter((c) => Object.keys(c.diff).length);
-    setPreview({ changes, errors });
+    setPreview({ changes, errors, file });
   }
   async function apply() {
     if (!preview) return;
+    setBusy(true);
     try {
       await saveProductPatches(preview.changes.map((c) => ({ id: c.id, ...c.diff })));
+      setDone(`${preview.changes.length} Produkt(e) aus „${preview.file}“ übernommen und gespeichert.`);
       flash(true, `${preview.changes.length} Produkt(e) aktualisiert.`);
       setPreview(null);
     } catch (e) {
-      flash(false, (e as Error).message);
+      flash(false, `Speichern fehlgeschlagen: ${(e as Error).message}`);
+    } finally {
+      setBusy(false);
     }
   }
   return (
@@ -515,10 +598,15 @@ function ImportTab({ flash }: { flash: Flash }) {
       </div>
       <div className="rounded-2xl bg-white p-5 shadow-sm">
         <h3 className="text-lg font-bold">2. Geänderte Datei hochladen</h3>
-        <p className="mt-1 text-sm text-anthracite-light">In Excel „Speichern unter → CSV UTF-8“. Vor dem Übernehmen sehen Sie jede Änderung.</p>
-        <input type="file" accept=".csv,text/csv" className="mt-4 block text-sm" onChange={async (e) => e.target.files?.[0] && check(await e.target.files[0].text())} />
+        <p className="mt-1 text-sm text-anthracite-light">In Excel einfach speichern (Format CSV beibehalten). Vor dem Übernehmen sehen Sie jede Änderung.</p>
+        <label className="mt-4 inline-block cursor-pointer rounded-xl bg-brand px-5 py-2.5 font-bold text-white">
+          CSV-Datei auswählen
+          <input type="file" accept=".csv,text/csv,application/vnd.ms-excel" className="sr-only" onChange={(e) => void onFile(e)} />
+        </label>
+        {done && <p className="mt-4 rounded-xl bg-lawn-light p-3 text-sm font-medium">✓ {done}</p>}
         {preview && (
           <div className="mt-4">
+            <p className="mb-2 text-sm text-anthracite-light">Datei: {preview.file}</p>
             {preview.errors.length > 0 && (
               <ul className="mb-3 list-disc rounded-xl bg-yellow-50 p-3 pl-7 text-sm">
                 {preview.errors.map((er, i) => (
@@ -540,8 +628,8 @@ function ImportTab({ flash }: { flash: Flash }) {
                     </li>
                   ))}
                 </ul>
-                <button onClick={apply} className="mt-4 rounded-xl bg-accent px-5 py-2.5 font-bold text-white">
-                  {preview.changes.length} Änderung(en) übernehmen
+                <button onClick={() => void apply()} disabled={busy} className="mt-4 rounded-xl bg-accent px-5 py-2.5 font-bold text-white disabled:opacity-50">
+                  {busy ? "Wird gespeichert …" : `${preview.changes.length} Änderung(en) übernehmen`}
                 </button>
               </>
             )}
@@ -570,9 +658,9 @@ function LogoTab({ flash }: { flash: Flash }) {
     <section className="max-w-xl rounded-2xl bg-white p-5 shadow-sm">
       <h3 className="text-lg font-bold">Logo</h3>
       <p className="mt-1 text-sm text-anthracite-light">Erscheint im Planer, auf der Startseite und im PDF. PNG, JPG oder WebP, höchstens 5 MB. Am besten PNG mit transparentem Hintergrund.</p>
-      <div className="mt-4 grid h-32 place-items-center rounded-xl bg-surface p-4">
+      <div className="mt-4 flex h-36 items-center justify-center overflow-hidden rounded-xl bg-surface p-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {src && <img src={src} alt="Aktuelles Logo" className="max-h-full w-auto" />}
+        {src && <img src={src} alt="Aktuelles Logo" className="block h-full w-full object-contain" />}
       </div>
       <label className="mt-4 inline-block cursor-pointer rounded-xl bg-brand px-5 py-2.5 font-bold text-white">
         Neues Logo hochladen

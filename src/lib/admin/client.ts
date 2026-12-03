@@ -52,6 +52,26 @@ export interface NewProductInput {
   sourceUrl: string | null;
 }
 
+/** Modell löschen: selbst angelegte werden entfernt, Modelle aus den Startdaten ausgeblendet */
+export async function deleteProduct(id: string): Promise<void> {
+  const { productData } = await loadSiteData(true);
+  const custom = productData.custom.filter((p) => p.id !== id);
+  const overrides = { ...productData.overrides };
+  if (custom.length === productData.custom.length) overrides[id] = { ...overrides[id], deleted: true };
+  else delete overrides[id];
+  await adminCall("products", { overrides, custom } satisfies ProductData);
+}
+
+export async function restoreProduct(id: string): Promise<void> {
+  const { productData } = await loadSiteData(true);
+  const overrides = { ...productData.overrides };
+  if (overrides[id]) {
+    const { deleted: _d, ...rest } = overrides[id]; // eslint-disable-line @typescript-eslint/no-unused-vars
+    overrides[id] = rest;
+  }
+  await adminCall("products", { overrides, custom: productData.custom } satisfies ProductData);
+}
+
 export async function addCustomProduct(d: NewProductInput): Promise<void> {
   const { productData, products } = await loadSiteData(true);
   const id = slug(`${d.manufacturer} ${d.model}`);

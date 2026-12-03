@@ -13,7 +13,6 @@ export const PAINT_SIZES = [
 
 export const PAINT_TOOLS: { tool: PaintTool; label: string; swatch: string }[] = [
   { tool: "mow", label: "Mähen", swatch: "repeating-linear-gradient(60deg,#5aa646 0 3px,#4a9238 3px 6px)" },
-  { tool: "nomow", label: "Nicht mähen", swatch: "#787878" },
   { tool: "erase", label: "Radierer", swatch: "repeating-linear-gradient(45deg,#fff 0 4px,#ddd 4px 8px)" },
   { tool: "pan", label: "Verschieben", swatch: "" },
 ];
@@ -82,12 +81,12 @@ export default function PaintPanel({ areas, busy, hasPaint, onSuggest, onClear }
     <div className="space-y-4">
       <h2 className="text-xl font-bold">Mähfläche einzeichnen</h2>
       <p className="text-sm text-anthracite-light">
-        Zeichnen Sie auf dem Luftbild <strong className="text-lawn">grün</strong> ein, was gemäht werden soll. Mit <strong>grau</strong> markieren Sie Stellen innerhalb der Rasenfläche, die ausgespart werden (z. B. Beete, Teich, Terrasse). Mit dem Radierer korrigieren Sie. Zum Verschieben der Karte „Verschieben“ wählen oder mit zwei Fingern ziehen.
+        Malen Sie auf dem Luftbild <strong className="text-lawn">grün</strong> an, was gemäht werden soll. Mit dem Radierer nehmen Sie Stellen wieder heraus, z. B. Beete, Teich oder Terrasse. Zum Verschieben der Karte „Verschieben“ wählen oder mit zwei Fingern ziehen.
       </p>
       <p className="rounded-2xl bg-surface p-3 text-xs text-anthracite-light">
         <strong className="text-anthracite">Wichtig:</strong> Alles, was nicht grün eingezeichnet ist, wird nicht gemäht.
       </p>
-      {busy && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Luftbild wird ausgewertet und vorgezeichnet …</div>}
+      {busy && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Grundstück wird analysiert und vorgezeichnet …</div>}
       <div className="grid grid-cols-2 gap-2 text-center">
         <div className="rounded-2xl bg-lawn-light p-3">
           <p className="text-[11px] text-anthracite-light">Mähfläche</p>

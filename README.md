@@ -52,7 +52,7 @@ npm run typecheck && npm run lint
 ## Admin-Bereich (`/admin/`)
 
 - Anmeldung mit einem Passwort (PBKDF2-Hash, Sitzungs-Cookie, max. 5 Fehlversuche je 15 Minuten, Schutz gegen fremde Seiten).
-- **Produkte:** UVP, Installationspreis, Artikelnummer, aktiv, Verkaufsmodus, Priorität, Steigung, Mähleistung (m²/h), Foto-Upload; eigene Modelle anlegen.
+- **Produkte:** UVP, Installationspreis, Artikelnummer, aktiv, Verkaufsmodus, Priorität, Steigung, Mähleistung (m²/h), Foto-Upload; eigene Modelle anlegen, Modelle löschen und wiederherstellen.
 - **Preisregeln:** Installation (Minuten × Minutenpreis, Standard 150 × 1,50 €), Anfahrt (Kilometersatz, Mindestbetrag, Einsatzgebiet, Rundung, Aktion), Reserve (mind. 25 %).
 - **Import / Export:** Preisliste als CSV für Excel herunterladen, geändert hochladen, Änderungen vor dem Übernehmen prüfen.
 - **Logo** austauschen.

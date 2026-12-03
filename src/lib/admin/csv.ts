@@ -74,6 +74,7 @@ export function parseCsv(text: string, knownIds: Set<string>): { patches: CsvPat
     const get = (name: string) => (col(name) >= 0 ? c[col(name)] ?? "" : undefined);
     const id = get("id") ?? "";
     const row = i + 2;
+    if (!id && c.every((x) => !x)) return; // leere Excel-Zeile (nur Trennzeichen)
     if (!knownIds.has(id)) {
       errors.push(`Zeile ${row}: Produkt „${id}“ unbekannt, übersprungen.`);
       return;
@@ -129,4 +130,11 @@ export function parseCsv(text: string, knownIds: Set<string>): { patches: CsvPat
     patches.push(p);
   });
   return { patches, errors };
+}
+
+/** Datei lesen: Excel speichert „CSV (Trennzeichen-getrennt)“ in Windows-1252, „CSV UTF-8“ in UTF-8 */
+export async function readCsvFile(file: Blob): Promise<string> {
+  const buf = await file.arrayBuffer();
+  const utf8 = new TextDecoder("utf-8").decode(buf);
+  return utf8.includes("\uFFFD") ? new TextDecoder("windows-1252").decode(buf) : utf8;
 }

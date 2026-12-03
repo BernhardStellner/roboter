@@ -196,7 +196,7 @@ switch ($action) {
         $ov = $d['overrides'] ?? null;
         $custom = $d['custom'] ?? null;
         if (!is_array($ov) || !is_array($custom) || count($ov) > 1000 || count($custom) > 300) fail('Ungültige Produktdaten.');
-        $allowed = ['active', 'salesPriority', 'salesMode', 'priceCents', 'installationCents', 'articleNumber', 'areaPerHourM2', 'maxSlopePercent', 'maxEdgeSlopePercent', 'image', 'imageCredit'];
+        $allowed = ['active', 'salesPriority', 'salesMode', 'priceCents', 'installationCents', 'articleNumber', 'areaPerHourM2', 'maxSlopePercent', 'maxEdgeSlopePercent', 'image', 'imageCredit', 'deleted'];
         $clean = [];
         foreach ($ov as $id => $o) {
             if (!is_string($id) || !preg_match('/^[a-z0-9-]{1,120}$/', $id) || !is_array($o)) continue;

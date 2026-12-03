@@ -44,6 +44,8 @@ export type ProductOverride = Partial<Pick<Product, (typeof EDITABLE_FIELDS)[num
   /** hochgeladenes Foto, z. B. "/daten/bilder/<id>.jpg?v=…" */
   image?: string | null;
   imageCredit?: string | null;
+  /** im Admin gelöscht (Startdaten-Modelle bleiben im Code, werden aber nirgends mehr gezeigt) */
+  deleted?: boolean;
 };
 
 /** Inhalt von /daten/produkte.json */

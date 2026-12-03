@@ -57,7 +57,11 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
   const safeImage = (url: string | null | undefined, x: number, yy: number, w: number, h: number) => {
     if (!url) return false;
     try {
-      doc.addImage(url, fmtImg(url), x, yy, w, h);
+      // Seitenverhältnis beibehalten, im Rahmen mittig einpassen
+      const pr = doc.getImageProperties(url);
+      const k = Math.min(w / (pr.width || 1), h / (pr.height || 1));
+      const iw = (pr.width || 1) * k, ih = (pr.height || 1) * k;
+      doc.addImage(url, fmtImg(url), x + (w - iw) / 2, yy + (h - ih) / 2, iw, ih);
       return true;
     } catch {
       return false;

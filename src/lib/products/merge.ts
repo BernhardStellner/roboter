@@ -7,11 +7,16 @@ import type { Product } from "./types";
  * Startdaten aus catalog.ts + im Admin angelegte Produkte, darauf die von ROTH gepflegten Werte
  * (Preise, Verfügbarkeit, Priorität, Artikelnummer, Steigung, Mähleistung, Foto).
  */
+/** Im Admin gelöschte Modelle (zum Wiederherstellen) */
+export function deletedProducts(data: ProductData): { id: string; name: string }[] {
+  return PRODUCT_CATALOG.filter((p) => data.overrides[p.id]?.deleted).map((p) => ({ id: p.id, name: `${p.manufacturer} ${p.model}` }));
+}
+
 export function mergeProducts(data: ProductData): Product[] {
   const base = [...PRODUCT_CATALOG, ...data.custom.map((p) => ({ ...p, custom: true }))];
-  return base.map((p) => {
+  return base.filter((p) => !data.overrides[p.id]?.deleted).map((p) => {
     const o = data.overrides[p.id] ?? {};
-    const { image: uploaded, imageCredit, ...fields } = o;
+    const { image: uploaded, imageCredit, deleted: _deleted, ...fields } = o; // eslint-disable-line @typescript-eslint/no-unused-vars
     const image =
       typeof uploaded === "string" && uploaded.startsWith("/daten/")
         ? { src: uploaded, credit: imageCredit ?? null }

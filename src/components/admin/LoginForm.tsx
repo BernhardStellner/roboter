@@ -29,7 +29,7 @@ export default function LoginForm({ configured, setupAllowed, onLoggedIn }: { co
   return (
     <main className="grid min-h-dvh place-items-center bg-surface px-4">
       <form onSubmit={submit} className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-sm">
-        <BrandLogo className="mb-4 h-12 w-auto" />
+        <BrandLogo className="mb-4 h-12 w-auto max-w-[220px] object-contain" />
         <h1 className="text-xl font-bold">{setup ? "Admin-Passwort festlegen" : "Admin-Bereich"}</h1>
         <p className="mt-1 text-sm text-anthracite-light">Produkte, Preise und Logo pflegen.</p>
         {!configured && !setupAllowed && (

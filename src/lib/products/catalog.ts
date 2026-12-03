@@ -18,6 +18,23 @@ const HQ_AT = (slug: string) => src(`https://www.husqvarna.com/at/maehroboter/${
 const GA_AT = (path: string) => src(`https://www.gardena.com/at/produkte/rasenpflege/maehroboter/${path}`, "AT", "UVP und technische Daten");
 const KR_AT = (slug: string) => src(`https://www.kress.com/de-at/${slug}/`, "AT", "UVP");
 const KR_SEASON = src("https://www.kress.com/de-at/angebote-und-aktionen/maehroboter-saisonabschluss-angebote/", "AT", "UVP (regulärer Preis)");
+const KR_PAGE: Record<string, string> = {
+  KR101E: "der-kompakte-kress-mission-nano-maehroboter-bewaeltigt-rasenflaechen-bis-zu-1-000-m%c2%b2-kr101e",
+  KR120E: "der-kress-mission-maehroboter-bewaeltigt-rasenflaechen-bis-zu-1-500-m%c2%b2-kr120e",
+  KR121E: "der-kress-mission-maehroboter-bewaeltigt-rasenflaechen-bis-zu-1-500-m%c2%b2-mit-oas-kr121e",
+  KR122E: "der-kress-mission-maehroboter-bewaeltigt-rasenflaechen-bis-zu-2-000-m%c2%b2-mit-oas-obstacle-avoidance-system-kr122e",
+  KR123E: "der-kress-mission-maehroboter-bewaeltigt-rasenflaechen-bis-zu-2-500-m%c2%b2-mit-oas-obstacle-avoidance-system-kr123e",
+  KR133E: "der-kress-mission-mega-maehroboter-bewaeltigt-rasenflaechen-bis-zu-4-400-m%c2%b2-mit-oas-obstacle-avoidance-system-kr133e",
+  KR136E: "der-kress-mission-mega-maehroboter-bewaeltigt-rasenflaechen-bis-zu-6-500-m%c2%b2-mit-oas-obstacle-avoidance-system-kr136e",
+  KR250E: "kress-eyepilot-rtk%e2%81%bf-500-m%c2%b2-maehroboter-kr250e",
+  KR260E: "kress-eyepilot-rtk%e2%81%bf-700-m%c2%b2-maehroboter-mit-zerotrim-kr260e",
+  KR251E: "kress-eyepilot-rtk%e2%81%bf-1000-m%c2%b2-maehroboter-kr251e",
+  KR261E: "kress-eyepilot-rtk%e2%81%bf-1000-m%c2%b2-maehroboter-mit-zerotrim-kr261e",
+  KR271E: "kress-eyepilot-rtk%e2%81%bf-1500-m%c2%b2-maehroboter-mit-zerotrim-integriertem-4g-kr271e",
+  KR273E: "kress-eyepilot-rtk%e2%81%bf-3000-m%c2%b2-maehroboter-mit-zerotrim-integriertem-4g-kr273e",
+  KR274E: "kress-eyepilot-rtk%e2%81%bf-10000-m%c2%b2-maehroboter-mit-zerotrim-kr274e",
+};
+const krPage = (model: string) => KR_AT(KR_PAGE[model.match(/KR\d+E/)![0]]);
 const TK = (slug: string) => src(`https://toolking.at/products/${slug}`, "AT", "UVP = Streichpreis");
 
 type Spec = Omit<Product, "id" | "status" | "active" | "salesPriority" | "salesMode" | "priceCents" | "installationCents" | "articleNumber" | "notes" | "obstacleDetection" | "needsReferenceStation" | "multiZone" | "noiseDb" | "maxEdgeSlopePercent" | "cutWidthCm" | "cutHeightMm"> &
@@ -238,6 +255,95 @@ const CATALOG_BASE: Product[] = [
     maxAreaM2: 250, maxSlopePercent: 25,
     sources: [GA_AT("maehroboter-sileno-minimo-250-m/970462803.html")], notes: ["Steigung laut Gardena-Seitenbeschreibung", "UVP AT noch nicht erfasst"],
   }),
+  // ---------------- Ergänzt am 03.12.2026 (AT-Herstellerseiten, UVP = regulärer Preis inkl. MwSt.) ----------------
+  // Husqvarna Profi-Modelle (EPOS, kabellos mit Referenzstation)
+  p({
+    manufacturer: "Husqvarna", model: "Automower 520 EPOS", navigation: RTK, uvp: 4199,
+    maxAreaM2: 5000, maxSlopePercent: 45, maxEdgeSlopePercent: 15, cutWidthCm: 24, cutHeightMm: [20, 60], needsReferenceStation: true,
+    sources: [HQ_AT("automower-520epos")], notes: ["Profi-Modell", "EPOS-Referenzstation nötig"],
+  }),
+  p({
+    manufacturer: "Husqvarna", model: "Automower 535 AWD EPOS", articleNumber: "970 74 55-12", navigation: ["rtk", "wire"], uvp: 5999,
+    maxAreaM2: 6000, maxSlopePercent: 70, maxEdgeSlopePercent: 50, needsReferenceStation: true,
+    sources: [HQ_AT("automower-535awd-epos")], notes: ["Profi-Modell mit Allradantrieb", "Begrenzung laut Hersteller: Kabel oder virtuell"],
+  }),
+  p({
+    manufacturer: "Husqvarna", model: "Automower 540 EPOS", articleNumber: "970 73 03-12", navigation: RTK, uvp: 5799,
+    maxAreaM2: 8000, maxSlopePercent: 50, maxEdgeSlopePercent: 20, needsReferenceStation: true,
+    sources: [HQ_AT("automower-540epos")], notes: ["Profi-Modell", "Steigungswerte bei ROTH gegenprüfen"],
+  }),
+  p({
+    manufacturer: "Husqvarna", model: "Automower 560 EPOS", articleNumber: "970 73 04-12", navigation: RTK, uvp: 7499,
+    maxAreaM2: 12000, maxSlopePercent: 50, maxEdgeSlopePercent: 20, needsReferenceStation: true,
+    sources: [HQ_AT("automower-560epos")], notes: ["Profi-Modell", "Steigungswerte bei ROTH gegenprüfen"],
+  }),
+  p({
+    manufacturer: "Husqvarna", model: "Automower 580 EPOS", articleNumber: "970 80 38-12", navigation: RTK, uvp: 9249,
+    maxAreaM2: 16000, maxSlopePercent: 45, maxEdgeSlopePercent: 20, needsReferenceStation: true,
+    sources: [HQ_AT("automower-580epos")], notes: ["Profi-Modell", "Steigungswerte bei ROTH gegenprüfen"],
+  }),
+  p({
+    manufacturer: "Husqvarna", model: "Automower 580L EPOS", navigation: RTK, uvp: 9249,
+    maxAreaM2: 16000, maxSlopePercent: 45, maxEdgeSlopePercent: 20, cutWidthCm: 26, cutHeightMm: [10, 50], needsReferenceStation: true,
+    sources: [HQ_AT("automower-580l-epos")], notes: ["Profi-Modell für kurzen Schnitt (Sportrasen)"],
+  }),
+
+  // Kress Mission (mit Begrenzungskabel)
+  ...(
+    [
+      ["Mission Nano KR101E", 599, 600, 35, 18, null],
+      ["Mission KR120E", 699, 1000, 35, 22, null],
+      ["Mission KR121E", 799, 1000, 35, 22, "camera"],
+      ["Mission KR122E", 1099, 1500, 35, 22, "camera"],
+      ["Mission KR123E", 1399, 2000, 35, 22, "camera"],
+      ["Mission Mega KR133E", 1999, 3000, 45, 35, "camera"],
+      ["Mission Mega KR136E", 2499, 5000, 45, 35, "camera"],
+    ] as const
+  ).map(([model, uvp, area, slope, cut, od]) =>
+    p({
+      manufacturer: "Kress", model, navigation: W, uvp,
+      maxAreaM2: area, maxSlopePercent: slope, cutWidthCm: cut, obstacleDetection: od,
+      sources: [{ ...krPage(model), note: "UVP (regulärer Preis) und technische Daten" }],
+      notes: [KRESS_NOTE, "OAS = Hinderniserkennung per Kamera"],
+    }),
+  ),
+
+  // Kress EyePilot (Satellit + Kamera, kein Kabel)
+  ...(
+    [
+      ["EyePilot KR250E", 999, 500, 20],
+      ["EyePilot KR260E mit ZeroTrim", 1299, 700, 20],
+      ["EyePilot KR251E", 1499, 1000, 20],
+      ["EyePilot KR261E mit ZeroTrim", 2199, 1000, 20],
+      ["EyePilot KR271E mit ZeroTrim und 4G", 2499, 1500, 22],
+      ["EyePilot KR273E mit ZeroTrim und 4G", 3299, 3000, 22],
+      ["EyePilot KR274E mit ZeroTrim", 3999, 5000, 24],
+    ] as const
+  ).map(([model, uvp, area, cut]) =>
+    p({
+      manufacturer: "Kress", model, navigation: ["rtk", "vision"], uvp,
+      maxAreaM2: area, maxSlopePercent: 40, cutWidthCm: cut, obstacleDetection: "camera",
+      sources: [{ ...krPage(model), note: "UVP (regulärer Preis) und technische Daten" }],
+      notes: ["Fläche laut Modellbezeichnung des Herstellers"],
+    }),
+  ),
+
+  // Gardena
+  p({
+    manufacturer: "Gardena", model: "smart SILENO sense 400 m²", articleNumber: "19941-20", navigation: ["vision"], uvp: 999.99,
+    maxAreaM2: 400, maxSlopePercent: 25, maxEdgeSlopePercent: 25, cutWidthCm: 16, cutHeightMm: [25, 45], noiseDb: 57, obstacleDetection: "camera",
+    sources: [GA_AT("maehroboter-smart-sileno-sense-400-m/970818003.html")], notes: ["Kabellos, kameragestützt"],
+  }),
+  p({
+    manufacturer: "Gardena", model: "smart SILENO sense 600 m²", articleNumber: "19942-20", navigation: ["vision"], uvp: 1099.99,
+    maxAreaM2: 600, maxSlopePercent: 25, maxEdgeSlopePercent: 25, cutWidthCm: 16, cutHeightMm: [25, 45], noiseDb: 57, obstacleDetection: "camera",
+    sources: [GA_AT("maehroboter-smart-sileno-sense-600-m/970817803.html")], notes: ["Kabellos, kameragestützt"],
+  }),
+  p({
+    manufacturer: "Gardena", model: "smart SILENO pro 500 m²", articleNumber: "19803-94", navigation: W, uvp: 699.99,
+    maxAreaM2: 500, maxSlopePercent: 25, maxEdgeSlopePercent: 15, cutWidthCm: 16, noiseDb: 57,
+    sources: [GA_AT("maehroboter-smart-sileno-pro-500-m/970814947.html")], notes: ["Am 03.12.2026 beim Hersteller als nicht lagernd angezeigt"],
+  }),
 ];
 
 /**
@@ -249,7 +355,18 @@ const CATALOG_BASE: Product[] = [
  */
 const HQ = (area: number, h: number) => ({ areaPerHourM2: Math.round(area / h), areaPerHourBasis: `Husqvarna: ${area.toLocaleString("de-AT")} m² bei max. ${h} h aktiver Zeit pro Tag` });
 const KR = (area: number) => ({ areaPerHourM2: Math.round(area / 48), areaPerHourBasis: `Kress: ${area.toLocaleString("de-AT")} m² in 48 h` });
+const GA = (area: number, h: number) => ({ areaPerHourM2: Math.round(area / h), areaPerHourBasis: `Gardena: ${area.toLocaleString("de-AT")} m² bei ${h} h Betriebszeit pro Tag` });
 const AREA_RATE: Record<string, { areaPerHourM2: number; areaPerHourBasis: string }> = {
+  "gardena-smart-sileno-sense-400-m": GA(400, 16),
+  "gardena-smart-sileno-sense-600-m": GA(600, 16),
+  "gardena-smart-sileno-pro-500-m": GA(500, 15),
+  "kress-mission-nano-kr101e": KR(600),
+  "kress-mission-kr120e": KR(1000),
+  "kress-mission-kr121e": KR(1000),
+  "kress-mission-kr122e": KR(1500),
+  "kress-mission-kr123e": KR(2000),
+  "kress-mission-mega-kr133e": KR(3000),
+  "kress-mission-mega-kr136e": KR(5000),
   "husqvarna-automower-430v-nera": HQ(4800, 24),
   "husqvarna-automower-450v-nera": HQ(7500, 24),
   "husqvarna-automower-320-nera": HQ(3300, 24),

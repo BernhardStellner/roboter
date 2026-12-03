@@ -17,13 +17,14 @@ import { hint, targetLabel } from "./AreasPanel";
 import SlopePanel, { slopeKey } from "./SlopePanel";
 import PaintPanel, { PaintToolbar } from "./PaintPanel";
 import { usePaintEditor, type PaintTool } from "./usePaintEditor";
-import { createGrid, encodeRLE, fillPolygons, MOW, NO_MOW, vectorize, type PaintGrid } from "@/lib/paint/mask";
+import { createGrid, encodeRLE, fillPolygons, MOW, NO_MOW, NONE, vectorize, type PaintGrid } from "@/lib/paint/mask";
 import { bboxOf } from "@/lib/geo/suggestions";
 import { ZONE_COLORS } from "@/lib/geo/catalog";
 import { LocalProjection } from "@/lib/geo/projection";
 import RecommendationPanel from "./RecommendationPanel";
 import { BRAND_LOGOS } from "@/lib/products/images";
 import InquiryPanel from "./InquiryPanel";
+import PointCloud from "./PointCloud";
 import { useDrawEditor } from "./useDrawEditor";
 import { MANUFACTURERS, usePlanState, type PlanState } from "./usePlanState";
 
@@ -64,6 +65,7 @@ export default function Planner() {
   const [paintTool, setPaintTool] = useState<PaintTool>("mow");
   const [paintSize, setPaintSize] = useState(28);
   const [paintBusy, setPaintBusy] = useState(false);
+  const [slopeBusy, setSlopeBusy] = useState(false);
   const stateRef = useRef<PlanState>(state);
   stateRef.current = state;
 
@@ -217,20 +219,15 @@ export default function Planner() {
   }, [focusKey, mapReady]);
 
   // Heatmap: im Schritt „Analyse“ für die fertige Mähfläche, davor für das Grundstück
-  const heatmap: SlopeHeatmap | null =
-    state.step >= STEP_SLOPE
-      ? state.slope?.forKey === slopeKey(state)
-        ? state.slope.heatmap
-        : null
-      : state.analysis?.forKey === analysisKey(state)
-        ? (state.analysis.heatmap ?? null)
-        : null;
+  // Steigung erst ab dem Schritt „Analyse“ zeigen
+  const heatmap: SlopeHeatmap | null = state.step >= STEP_SLOPE && state.slope?.forKey === slopeKey(state) ? state.slope.heatmap : null;
   // Im Schritt „Analyse“ die Steigung automatisch zeigen
   useEffect(() => {
     const m = map.current;
     // Mähflächen im Schritt „Analyse“ nur leicht füllen, damit die Heatmap lesbar bleibt
     if (m && mapReady) m.setPaintProperty("plan-fill", "fill-opacity", state.step === STEP_SLOPE ? 0.08 : 0.4);
     if (m && mapReady && state.step !== STEP_SLOPE) (m.getSource("spot") as GeoJSONSource).setData(EMPTY_FC);
+    if (state.step === STEP_SLOPE) setShowSlope(true);
   }, [state.step, mapReady]);
   const showSpot = useCallback((p: LonLat) => {
     const m = map.current;
@@ -314,6 +311,8 @@ export default function Planner() {
   /** Raster → Plan (Zonen und Nicht-mähen-Flächen) und Zustand */
   const applyGrid = useCallback(
     (g: PaintGrid) => {
+      // „Nicht mähen“ gibt es nicht mehr: alles, was nicht grün ist, ist kein Mähbereich
+      for (let i = 0; i < g.data.length; i++) if (g.data[i] === NO_MOW) g.data[i] = NONE;
       const rle = encodeRLE(g.data);
       paintEditorRef.current?.markEncoded(rle);
       const v = vectorize(g);
@@ -323,7 +322,7 @@ export default function Planner() {
         plan: {
           ...s.plan,
           zones: v.zones.map((z, i) => ({ id: `paint-z${i}`, name: i === 0 ? "Hauptfläche" : `Zone ${i + 1}`, color: ZONE_COLORS[i % ZONE_COLORS.length], polygon: z.polygon })),
-          obstacles: v.noMow.map((o, i) => ({ id: `paint-n${i}`, kind: "nicht_maehen" as const, label: "Nicht mähen", polygon: o.polygon, source: "user" as const, confirmed: true })),
+          obstacles: [],
         },
       }));
     },
@@ -341,9 +340,10 @@ export default function Planner() {
       let bbox: [number, number, number, number] | null = null;
       if (parcels.length) bbox = bboxOf(parcels, 0);
       else if (s.address) {
+        // selbst einzeichnen: Bereich von 160 × 160 m um den gewählten Punkt
         const pr = new LocalProjection(s.address.position);
-        const [a, b] = pr.toLonLat([-40, -40]);
-        const [c, d] = pr.toLonLat([40, 40]);
+        const [a, b] = pr.toLonLat([-80, -80]);
+        const [c, d] = pr.toLonLat([80, 80]);
         bbox = [a, b, c, d];
       }
       if (!bbox) return;
@@ -356,7 +356,7 @@ export default function Planner() {
           const d = await r.json();
           const sg = d.suggestions as { type: string; polygon: GardenPlan["zones"][number]["polygon"] }[];
           fillPolygons(g, sg.filter((x) => x.type === "zone").map((x) => x.polygon), MOW);
-          fillPolygons(g, sg.filter((x) => x.type === "obstacle").map((x) => x.polygon), NO_MOW);
+          fillPolygons(g, sg.filter((x) => x.type === "obstacle").map((x) => x.polygon), NONE);
           if (d.heatmap && d.heatmap.classes.length < 200_000)
             set((st) => ({ ...st, analysis: { forKey: analysisKey(st), suggestions: d.suggestions, terrain: d.terrain, detection: true, heatmap: d.heatmap } }));
         } catch {
@@ -433,7 +433,7 @@ export default function Planner() {
           const parcels = exists
             ? s.plan.parcels.filter((p) => p.id !== hit.id)
             : [...s.plan.parcels, { id: hit.id, label: `KG ${hit.kg}, Gst. ${hit.gnr}`, polygon: hit.polygon }];
-          return { ...s, parcelsConfirmed: false, plan: { ...s.plan, parcels } };
+          return { ...s, parcelsConfirmed: false, manualMode: false, plan: { ...s.plan, parcels } };
         });
       } catch {
         setParcelStatus("error");
@@ -447,7 +447,7 @@ export default function Planner() {
     const m = map.current;
     if (!m || !mapReady) return;
     const onClick = (e: maplibregl.MapMouseEvent) => {
-      if (stateRef.current.step !== 0 || stateRef.current.manualMode) return;
+      if (stateRef.current.step !== 0) return;
       if (m.getZoom() < 16) {
         m.easeTo({ center: e.lngLat, zoom: 18 });
         return;
@@ -495,11 +495,36 @@ export default function Planner() {
   }
 
   const checking = false;
+  /** Grundstück nicht im Kataster: ab dem aktuellen Kartenausschnitt selbst einzeichnen */
+  const startManual = () => {
+    const m = map.current;
+    if (m && m.getZoom() < 16 && !stateRef.current.address) {
+      alertless("Bitte zuerst die Adresse suchen oder zum Garten hineinzoomen.");
+      return;
+    }
+    const c = m && m.getZoom() >= 16 ? m.getCenter() : null;
+    const center: LonLat | null = c ? [c.lng, c.lat] : (stateRef.current.address?.position ?? null);
+    if (!center) return;
+    set((s) => ({
+      ...s,
+      manualMode: true,
+      parcelsConfirmed: false,
+      address: { label: s.address?.label ?? "Eigener Garten", position: center },
+      paint: null,
+      plan: { ...s.plan, parcels: [], zones: [], obstacles: [] },
+      step: STEP_AREAS,
+    }));
+  };
+  const manualRect = useMemo(() => {
+    if (!state.address) return [];
+    const pr = new LocalProjection(state.address.position);
+    return [[[[-80, -80], [80, -80], [80, 80], [-80, 80], [-80, -80]].map((p) => pr.toLonLat(p as [number, number]))]];
+  }, [state.address]);
   const [confirmReset, setConfirmReset] = useState(false);
   const productStage = state.step >= STEP_MANUFACTURER;
   const canNext =
     state.step === 0
-      ? state.parcelsConfirmed || state.manualMode
+      ? state.plan.parcels.length > 0
       : state.step === STEP_AREAS
         ? areas.netMowingM2 > 0
         : state.step === STEP_SLOPE
@@ -564,35 +589,21 @@ export default function Planner() {
             <PaintToolbar tool={paintTool} setTool={setPaintTool} size={paintSize} setSize={setPaintSize} areaM2={areas.netMowingM2} onNext={next} />
           </div>
         )}
-        {heatmap && state.step !== STEP_AREAS && !productStage && (
-          <div className={`absolute left-3 z-10 text-xs ${state.step === STEP_SLOPE ? "max-md:top-16 md:bottom-10" : "bottom-10"}`}>
-            <button
-              onClick={() => setShowSlope((v) => !v)}
-              aria-pressed={showSlope}
-              className={`rounded-xl px-3 py-2 text-sm font-semibold shadow ${showSlope ? "bg-brand text-white" : "bg-white"}`}
-            >
-              {showSlope ? "Steigung ausblenden" : "Steigung anzeigen"}
-            </button>
-            {showSlope && (
-              <ul className="mt-1 space-y-0.5 rounded-xl bg-white p-2 shadow">
-                {SLOPE_CLASSES.map((c) => (
-                  <li key={c.key} className="flex items-center gap-1.5">
-                    <span className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: c.color }} />
-                    {c.label}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
-        {state.step === STEP_AREAS && paintBusy && (
-          <div className="pointer-events-none absolute inset-0 z-20 overflow-hidden" role="status" aria-live="polite">
-            <div className="absolute inset-0 bg-brand/10" />
-            <div className="scan-line absolute inset-x-0 h-24 bg-gradient-to-b from-transparent via-lawn/50 to-transparent" />
-            <div className="absolute left-1/2 top-1/3 flex -translate-x-1/2 items-center gap-3 rounded-2xl bg-white/95 px-5 py-3 text-sm font-semibold shadow-lg">
-              <span className="inline-block h-5 w-5 animate-spin rounded-full border-[3px] border-lawn border-t-transparent" />
-              Luftbild wird ausgewertet und vorgezeichnet …
-            </div>
+        <PointCloud
+          map={map.current}
+          active={(state.step === STEP_AREAS && paintBusy) || (state.step === STEP_SLOPE && slopeBusy)}
+          polygons={
+            state.step === STEP_SLOPE
+              ? state.plan.zones.map((z) => z.polygon)
+              : state.plan.parcels.length
+                ? state.plan.parcels.map((p) => p.polygon)
+                : manualRect
+          }
+        />
+        {((state.step === STEP_AREAS && paintBusy) || (state.step === STEP_SLOPE && slopeBusy)) && (
+          <div className="pointer-events-none absolute left-1/2 top-16 z-20 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-2xl bg-white/95 px-5 py-3 text-sm font-semibold shadow-lg" role="status" aria-live="polite">
+            <span className="inline-block h-5 w-5 animate-spin rounded-full border-[3px] border-lawn border-t-transparent" />
+            {state.step === STEP_SLOPE ? "Gelände wird analysiert …" : "Grundstück wird analysiert …"}
           </div>
         )}
         {parcelStatus === "loading" && <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm shadow">Grundstück wird geladen …</div>}
@@ -610,7 +621,7 @@ export default function Planner() {
         {!productStage && <button className="mx-auto mt-2 h-1.5 w-12 shrink-0 rounded-full bg-black/20 md:hidden" aria-label="Bereich ein- oder ausklappen" onClick={() => setSheetOpen((o) => !o)} />}
         <div className={`flex items-center justify-between gap-3 px-5 pt-2 md:pt-4 ${productStage ? "mx-auto w-full max-w-3xl max-md:pt-4" : ""}`}>
           <Link href="/" className="hidden md:block" aria-label="Zur Startseite">
-            <BrandLogo className="h-10 w-auto" />
+            <BrandLogo className="h-10 w-auto max-w-[160px] object-contain" />
           </Link>
           <p className="text-xs text-anthracite-light md:hidden">
             Schritt {state.step + 1} von {STEPS.length}: <strong className="text-anthracite">{STEPS[state.step]}</strong>
@@ -689,22 +700,8 @@ export default function Planner() {
                 </p>
               </div>
 
-              {state.plan.parcels.length > 0 && (
-                <label className="flex items-start gap-3 rounded-2xl border border-black/10 p-4 text-sm">
-                  <input
-                    type="checkbox"
-                    className="mt-0.5 h-5 w-5 accent-brand"
-                    checked={state.parcelsConfirmed}
-                    onChange={(e) => update((s) => ({ ...s, parcelsConfirmed: e.target.checked, manualMode: false }))}
-                  />
-                  Ja, das ist mein Grundstück.
-                </label>
-              )}
-              <button
-                onClick={() => update((s) => ({ ...s, manualMode: !s.manualMode, parcelsConfirmed: false }))}
-                className="text-sm text-anthracite-light underline underline-offset-4"
-              >
-                {state.manualMode ? "Doch Grundstück aus dem Kataster wählen" : "Grundstück nicht dabei? Garten selbst einzeichnen"}
+              <button onClick={startManual} className="text-sm text-anthracite-light underline underline-offset-4">
+                Grundstück nicht dabei? Garten selbst einzeichnen
               </button>
             </div>
           )}
@@ -779,7 +776,7 @@ export default function Planner() {
 
           {state.step === STEP_AREAS && <PaintPanel areas={areas} busy={paintBusy} hasPaint={Boolean(state.paint)} onSuggest={() => void initPaint(true)} onClear={() => void initPaint(false)} />}
 
-          {state.step === STEP_SLOPE && <SlopePanel state={state} set={set} onShowSpot={showSpot} />}
+          {state.step === STEP_SLOPE && <SlopePanel state={state} set={set} onShowSpot={showSpot} onBusy={setSlopeBusy} />}
 
           {state.step === STEP_RECOMMEND && <RecommendationPanel state={state} areas={areas} set={set} />}
 

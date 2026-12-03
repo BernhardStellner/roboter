@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef } from "react";
 import type { LonLat } from "@/lib/geo/projection";
 import { decodeRLE, gridCorners, gridProjection, metersPerPixel, MOW, NO_MOW, NONE, stampLine, type PaintGrid, type PaintGridMeta } from "@/lib/paint/mask";
 
-export type PaintTool = "mow" | "nomow" | "erase" | "pan";
+export type PaintTool = "mow" | "erase" | "pan";
 export interface PaintState extends PaintGridMeta {
   rle: string;
 }
@@ -154,7 +154,7 @@ export function usePaintEditor({ map, mapReady, active, paint, tool, sizePx, onS
       if (!g) return;
       const { toGrid } = gridProjection(g);
       const radiusM = (sizeRef.current / 2) * metersPerPixel(to[1], m.getZoom());
-      const value = toolRef.current === "mow" ? MOW : toolRef.current === "nomow" ? NO_MOW : NONE;
+      const value = toolRef.current === "mow" ? MOW : NONE;
       const rect = stampLine(g, toGrid(last ?? to), toGrid(to), radiusM, value);
       last = to;
       if (!rect) return;
