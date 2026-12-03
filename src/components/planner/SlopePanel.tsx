@@ -3,19 +3,12 @@ import { apiFetch } from "@/lib/local-api";
 import { useCallback, useEffect, useState } from "react";
 import type { LonLat } from "@/lib/geo/projection";
 import { SLOPE_CLASSES } from "@/lib/terrain/slope";
-import type { PlanState, SlopeAnalysis } from "./usePlanState";
+import type { PlanState, SlopeAnalysis, SlopeLevel } from "./usePlanState";
+import { SLOPE_LEVELS, slopeKey } from "./slope-level";
+
+export { effectiveSlope, SLOPE_LEVELS, slopeKey } from "./slope-level";
 
 const fmt0 = new Intl.NumberFormat("de-AT", { maximumFractionDigits: 0 });
-
-/** Planstand, auf den sich die Steigungsanalyse bezieht */
-export function slopeKey(s: PlanState): string {
-  const z = s.plan.zones.map((x) => JSON.stringify(x.polygon)).join(";");
-  const o = s.plan.obstacles.filter((x) => x.confirmed || x.source === "user" || x.source === "staff").map((x) => JSON.stringify(x.polygon)).join(";");
-  let h = 0;
-  const str = `${z}#${o}`;
-  for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
-  return `${s.plan.zones.length}:${h}`;
-}
 
 type Props = {
   state: PlanState;
@@ -24,6 +17,10 @@ type Props = {
   /** meldet, ob gerade gerechnet wird (für die Punktwolke auf der Karte) */
   onBusy?: (busy: boolean) => void;
 };
+
+function verdictLevel(p95: number): SlopeLevel {
+  return p95 < 15 ? "flat" : p95 < 30 ? "hilly" : p95 < 45 ? "steep" : "verysteep";
+}
 
 /** Einfache Einstufung nach der Steigung, die 95 % der Mähfläche nicht überschreiten */
 function verdict(p95: number): { title: string; text: string; color: string } {
@@ -80,7 +77,10 @@ export default function SlopePanel({ state, set, onShowSpot, onBusy }: Props) {
     );
   }
 
-  const v = a ? verdict(a.terrain.stats.p95Percent) : null;
+  const o = state.slopeOverride?.forKey === key ? SLOPE_LEVELS.find((l) => l.level === state.slopeOverride!.level) ?? null : null;
+  const detectedLevel = a ? verdictLevel(a.terrain.stats.p95Percent) : null;
+  const v = o ? verdict(o.percent) : a ? verdict(a.terrain.stats.p95Percent) : null;
+  const choose = (level: SlopeLevel | null) => set((s) => ({ ...s, slopeOverride: level && level !== detectedLevel ? { forKey: key, level } : null }));
   const shares = a?.terrain.stats.shareByClass ?? {};
   return (
     <div className="space-y-4">
@@ -102,10 +102,42 @@ export default function SlopePanel({ state, set, onShowSpot, onBusy }: Props) {
               {v.title}
             </p>
             <p className="mt-1 text-sm">{v.text}</p>
-            <p className="mt-3 text-sm">
-              Steigung bis <strong>{fmt0.format(a.terrain.stats.p95Percent)} %</strong>
-              {a.terrain.stats.maxPlausiblePercent > a.terrain.stats.p95Percent + 2 && <span className="text-anthracite-light"> (einzelne Stellen bis {fmt0.format(a.terrain.stats.maxPlausiblePercent)} %)</span>}
-            </p>
+            {o ? (
+              <p className="mt-3 text-sm">
+                <strong>Von Ihnen angepasst.</strong> <span className="text-anthracite-light">Erkannt wurde: Steigung bis {fmt0.format(a.terrain.stats.p95Percent)} %.</span>
+              </p>
+            ) : (
+              <p className="mt-3 text-sm">
+                Steigung bis <strong>{fmt0.format(a.terrain.stats.p95Percent)} %</strong>
+                {a.terrain.stats.maxPlausiblePercent > a.terrain.stats.p95Percent + 2 && <span className="text-anthracite-light"> (einzelne Stellen bis {fmt0.format(a.terrain.stats.maxPlausiblePercent)} %)</span>}
+              </p>
+            )}
+          </section>
+          <section className="rounded-2xl bg-surface p-4 text-sm">
+            <p className="font-semibold">Stimmt das? Sie kennen Ihren Garten am besten.</p>
+            <p className="mb-3 text-anthracite-light">Wählen Sie, wie Sie Ihre Mähfläche einschätzen. Die Empfehlung richtet sich dann danach.</p>
+            <div role="radiogroup" aria-label="Einschätzung der Steigung" className="grid grid-cols-2 gap-2">
+              {SLOPE_LEVELS.map((l) => {
+                const on = (o?.level ?? detectedLevel) === l.level;
+                return (
+                  <button
+                    key={l.level}
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => choose(l.level)}
+                    className={`rounded-xl border-2 px-3 py-2 text-left ${on ? "border-brand bg-white" : "border-transparent bg-white/60"}`}
+                  >
+                    <span className="block font-semibold">{l.title}</span>
+                    <span className="block text-xs text-anthracite-light">{l.level === detectedLevel ? "so erkannt" : l.hint}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {o && (
+              <button onClick={() => choose(null)} className="mt-2 text-xs underline">
+                Erkannte Steigung verwenden
+              </button>
+            )}
           </section>
           <section className="text-sm">
             <p className="mb-2 font-semibold">Auf der Karte eingefärbt:</p>

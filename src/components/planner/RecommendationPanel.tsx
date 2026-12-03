@@ -10,7 +10,7 @@ import { recommend, type Evaluation, type Recommendation } from "@/lib/recommend
 import { BRAND_LOGOS } from "@/lib/products/images";
 import { useCatalog } from "./useCatalog";
 import { formatMowTime, mowHours } from "@/lib/recommend/mowtime";
-import { slopeKey } from "./SlopePanel";
+import { effectiveSlope } from "./SlopePanel";
 import type { PlanState } from "./usePlanState";
 
 const fmt0 = new Intl.NumberFormat("de-AT", { maximumFractionDigits: 0 });
@@ -33,14 +33,14 @@ export function travelTarget(state: PlanState): [number, number] | null {
 }
 
 export function recommendationInput(state: PlanState, areas: AreaResult) {
-  const sl = state.slope?.forKey === slopeKey(state) ? state.slope : null;
+  const sl = effectiveSlope(state);
   const confirmed = state.plan.obstacles.filter((o) => o.confirmed || o.source === "user" || o.source === "staff");
   return {
     netMowingM2: areas.netMowingM2,
     zoneCount: state.plan.zones.length,
-    slopeP95: sl ? sl.terrain.stats.p95Percent : null,
-    slopeMax: sl ? sl.terrain.stats.maxPlausiblePercent : null,
-    edgeSlopeP95: sl?.edge.sampleCount ? sl.edge.p95Percent : null,
+    slopeP95: sl ? sl.p95 : null,
+    slopeMax: sl ? sl.max : null,
+    edgeSlopeP95: sl ? sl.edgeP95 : null,
     obstacleCount: confirmed.length,
     treeCount: confirmed.filter((o) => o.kind === "baum").length,
     manufacturers: state.noPreference ? [] : state.manufacturers,
@@ -71,6 +71,12 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
   }, [pos?.join(",")]);
 
   const input = recommendationInput(state, areas);
+  const eff = effectiveSlope(state);
+  const slopeNote = eff?.corrected
+    ? ` · Gelände laut Ihrer Angabe: ${eff.corrected.title.toLowerCase()}`
+    : input.slopeP95 != null
+      ? ` · Steigung bis ${fmt0.format(input.slopeP95)} % (einzeln ${fmt0.format(input.slopeMax ?? input.slopeP95)} %)`
+      : " · Steigung unbekannt";
   const rec: Recommendation | null = useMemo(() => (products ? recommend(products, input, rules) : null), [products, rules, JSON.stringify(input)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Auswahl: Standard = Empfehlung
@@ -94,7 +100,7 @@ export default function RecommendationPanel({ state, areas, set }: Props) {
           <p className="font-semibold">{rec.riskText}</p>
           <p className="mt-1 text-xs text-anthracite-light">
             Mähfläche {fmt0.format(input.netMowingM2)} m² + {rec.reservePercent} % Reserve = {fmt0.format(rec.requiredAreaM2)} m²
-            {input.slopeP95 != null ? ` · Steigung bis ${fmt0.format(input.slopeP95)} % (einzeln ${fmt0.format(input.slopeMax ?? input.slopeP95)} %)` : " · Steigung unbekannt"}
+            {slopeNote}
             {input.zoneCount > 1 ? ` · ${input.zoneCount} Zonen` : ""}
           </p>
         </div>

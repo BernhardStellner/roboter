@@ -7,7 +7,7 @@ import { bboxOf } from "@/lib/geo/suggestions";
 import type { PolygonCoords } from "@/lib/geo/types";
 import { providers } from "@/lib/providers/registry";
 import { NO_STORE, providerError } from "./common";
-import { assessQuality, slopePercent, slopeStats, SLOPE_CLASSES } from "@/lib/terrain/slope";
+import { assessQuality, medianSmooth, slopePercent, slopeStats, SLOPE_CLASSES } from "@/lib/terrain/slope";
 
 
 const Coord = z.tuple([z.number().min(9).max(17.5), z.number().min(46).max(49.1)]);
@@ -43,12 +43,24 @@ export async function POST(req: Request) {
     const mask = new Uint8Array(w * h);
     for (let k = 0; k < mask.length; k++) mask[k] = zoneMask[k] && !obst[k] ? 1 : 0;
 
-    const slopes = slopePercent(dtm);
-    const stats = slopeStats(dtm, slopes, mask);
-    // Rand: Zellen der Fläche, die beim Erodieren wegfallen (äußerster Meter)
+    // geglättet (3×3-Median), damit Mauerkanten und Messausreißer nicht als steile Stellen zählen
+    const slopes = medianSmooth(slopePercent(dtm), w, h);
+    // Rand: Zellen der Fläche, die beim Erodieren wegfallen (äußerster Meter); dort liegen oft
+    // Böschungen, Mauern und Hecken, die der Roboter nicht befährt. Die Gesamtbewertung nutzt
+    // daher das Innere der Fläche, sofern es groß genug ist.
     const inner = erode(mask, w, h);
     const edge = new Uint8Array(w * h);
-    for (let k = 0; k < edge.length; k++) edge[k] = mask[k] && !inner[k] ? 1 : 0;
+    let innerCount = 0, maskCount = 0;
+    for (let k = 0; k < edge.length; k++) {
+      edge[k] = mask[k] && !inner[k] ? 1 : 0;
+      if (mask[k]) maskCount++;
+      if (mask[k] && inner[k]) innerCount++;
+    }
+    // Kern: 2 m Abstand zum Rand (das 3×3-Fenster der Steigung reicht sonst über den Rand hinaus)
+    const core = erode(inner, w, h);
+    innerCount = 0;
+    for (let k = 0; k < core.length; k++) if (core[k]) innerCount++;
+    const stats = slopeStats(dtm, slopes, innerCount >= 50 && innerCount >= maskCount * 0.4 ? core : mask);
     const edgeStats = slopeStats(dtm, slopes, edge);
 
     const classes = new Uint8Array(w * h).fill(255);

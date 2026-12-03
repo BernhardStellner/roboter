@@ -13,6 +13,8 @@ export interface InquiryPdfData {
   areas: { netM2: number; parcelM2: number | null; perimeterM: number; wireM: number; zones: { name: string; netM2: number }[] };
   obstacles: { label: string; count: number; areaM2: number }[];
   slope: { meanPercent: number; p95Percent: number; maxPercent: number; edgeP95Percent: number | null; quality: string; dataDate?: string } | null;
+  /** Einschätzung des Kunden, wenn er die erkannte Steigung korrigiert hat */
+  slopeCustomer?: { title: string; percent: number } | null;
   recommendation: {
     risk: "green" | "yellow" | "red";
     riskText: string;
@@ -76,6 +78,7 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
     }
   };
 
+  const INQUIRY_TITLE = "Unverbindliche Anfrage für ein individuelles Angebot";
   const header = (first: boolean) => {
     doc.setFillColor(...BRAND).rect(0, 0, W, 4, "F");
     doc.setFillColor(...ACCENT).rect(0, 4, W, 1, "F");
@@ -84,7 +87,7 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
       doc.setFont("helvetica", "bold").setFontSize(18).setTextColor(...BRAND);
       doc.text("Mähroboter-Planung", W - M, 18, { align: "right" });
       doc.setFont("helvetica", "normal").setFontSize(9).setTextColor(100);
-      doc.text(clean(`Anfrage ${d.number}`), W - M, 24, { align: "right" });
+      doc.text(clean(`${INQUIRY_TITLE} · Nr. ${d.number}`), W - M, 24, { align: "right" });
       doc.text(clean(`${d.createdAt.toLocaleDateString("de-AT")}, ${d.createdAt.toLocaleTimeString("de-AT", { hour: "2-digit", minute: "2-digit" })} Uhr`), W - M, 28.5, { align: "right" });
       y = 40;
     } else {
@@ -174,7 +177,9 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
   // Kennzahlen
   const tiles: { label: string; value: string; color?: [number, number, number] }[] = [
     { label: "Mähfläche", value: `${fmt0(d.areas.netM2)} m²` },
-    { label: "Steigung (95 % der Fläche)", value: d.slope ? `bis ${fmt1(d.slope.p95Percent)} %` : "vor Ort prüfen" },
+    d.slopeCustomer
+      ? { label: "Gelände (Angabe Kunde)", value: d.slopeCustomer.title }
+      : { label: "Steigung (95 % der Fläche)", value: d.slope ? `bis ${fmt1(d.slope.p95Percent)} %` : "vor Ort prüfen" },
     { label: "Eignung", value: RISK_TEXT[d.recommendation.risk], color: RISK_COLOR[d.recommendation.risk] },
   ];
   const tw = (CW - 8) / 3;
@@ -266,6 +271,10 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
 
   // ---------- Gelände ----------
   h2("Gelände und Steigung", d.slope && d.images.slope ? 110 : 30);
+  if (d.slopeCustomer)
+    para(
+      `Vom Kunden korrigiert: Der Kunde schätzt seine Mähfläche als „${d.slopeCustomer.title}“ ein. Die Empfehlung rechnet daher mit ${fmt1(d.slopeCustomer.percent)} % Steigung statt mit den unten erkannten Werten. Bitte bei der Besichtigung prüfen.`,
+    );
   if (d.slope) {
     if (d.images.slope) await image(d.images.slope, 95);
     need(10);
@@ -284,6 +293,7 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
       ["95 % der Fläche bis", `${fmt1(d.slope.p95Percent)} %`],
       ["Steilste Stellen", `${fmt1(d.slope.maxPercent)} %`],
       ...(d.slope.edgeP95Percent != null ? ([["Rand der Mähfläche bis", `${fmt1(d.slope.edgeP95Percent)} %`]] as [string, string][]) : []),
+      ...(d.slopeCustomer ? ([["Einschätzung Kunde", `${d.slopeCustomer.title} (gerechnet mit ${fmt1(d.slopeCustomer.percent)} %)`]] as [string, string][]) : []),
       ["Datenqualität", `${d.slope.quality}${d.slope.dataDate ? `, Stand ${d.slope.dataDate}` : ""}`],
     ]);
   } else para("Für die Mähfläche liegen keine Geländedaten vor. Die Steigung wird bei der Besichtigung geprüft.");

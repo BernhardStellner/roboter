@@ -39,6 +39,8 @@ export interface SlopeAnalysis {
   heatmap: { w: number; h: number; corners: [number, number][]; classes: string } | null;
 }
 
+export type SlopeLevel = "flat" | "hilly" | "steep" | "verysteep";
+
 export const MANUFACTURERS = ["Husqvarna", "Segway Navimow", "Kress", "Gardena"] as const;
 
 export interface PlanState {
@@ -49,6 +51,8 @@ export interface PlanState {
   /** im Schritt „Flächen“: erst erkannte Flächen prüfen, dann bearbeiten */
   areasPhase: "check" | "edit";
   slope: SlopeAnalysis | null;
+  /** Einschätzung des Kunden, ersetzt die erkannte Steigung (gilt nur für denselben Planstand) */
+  slopeOverride: { forKey: string; level: SlopeLevel } | null;
   /** gemalte Flächen (Grün = mähen, Grau = nicht mähen), Grundlage für Zonen und Hindernisse */
   paint: PaintState | null;
   address: { label: string; position: LonLat } | null;
@@ -78,6 +82,7 @@ export const EMPTY_STATE: PlanState = {
   step: 0,
   areasPhase: "check",
   slope: null,
+  slopeOverride: null,
   paint: null,
   address: null,
   manufacturers: [],

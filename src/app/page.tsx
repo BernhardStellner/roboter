@@ -6,7 +6,7 @@ const STEPS = [
   { n: "1", title: "Adresse eingeben", text: "Wir zeigen Ihr Grundstück auf dem aktuellen Luftbild." },
   { n: "2", title: "Rasen einzeichnen", text: "Mähflächen und Hindernisse mit wenigen Fingertipps markieren." },
   { n: "3", title: "Passende Geräte sehen", text: "Wir prüfen Fläche, Steigung und Engstellen und empfehlen geeignete Modelle." },
-  { n: "4", title: "Kosten & Wunschtermin", text: "Gesamtkosten inklusive Installation und Anfahrt – unverbindlich anfragen." },
+  { n: "4", title: "Kosten & Wunschtermin", text: "Gesamtkosten inklusive Installation und Anfahrt – unverbindliche Anfrage für ein individuelles Angebot." },
 ];
 
 const BENEFITS = [

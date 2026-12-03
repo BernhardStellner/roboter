@@ -22,6 +22,7 @@ Zieldomain: https://roboter.roth-wt.com
 | Planer: Standort, Flächen, Analyse, Hersteller, Empfehlung, Anfrage | ✅ |
 | Anfrage mit PDF an garten@roth-wt.com (formsubmit.co) | ✅ |
 | Admin: Produkte, Preise, Steigung, Mähleistung, Fotos, Preisregeln, CSV, Logo | ✅ (PHP) |
+| Analyse: Steigung (robust, vom Kunden korrigierbar), 3D-Geländemodell zum Einblenden (BEV ALS DTM, CC BY 4.0, Kacheln im Browser erzeugt) | ✅ |
 | Statischer Export für FTP | ✅ `npm run build` → Ordner `out/` |
 
 ## Auf World4you hochladen (FTP)

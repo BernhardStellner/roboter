@@ -15,6 +15,7 @@ import AnalysisPanel, { analysisKey, type SlopeHeatmap } from "./AnalysisPanel";
 import { SLOPE_CLASSES } from "@/lib/terrain/slope";
 import { hint, targetLabel } from "./AreasPanel";
 import SlopePanel, { slopeKey } from "./SlopePanel";
+import { hideTerrain3D, setTerrainExaggeration, showTerrain3D } from "@/lib/terrain/terrain3d";
 import PaintPanel, { PaintToolbar } from "./PaintPanel";
 import { usePaintEditor, type PaintTool } from "./usePaintEditor";
 import { createGrid, encodeRLE, fillPolygons, MOW, NO_MOW, NONE, vectorize, type PaintGrid } from "@/lib/paint/mask";
@@ -66,6 +67,8 @@ export default function Planner() {
   const [paintSize, setPaintSize] = useState(28);
   const [paintBusy, setPaintBusy] = useState(false);
   const [slopeBusy, setSlopeBusy] = useState(false);
+  /** 3D-Gelände: aus, lädt, an (mit Überhöhung) oder Fehler */
+  const [view3d, setView3d] = useState<{ on: boolean; busy: boolean; reliefM?: number; exag: number; error?: boolean }>({ on: false, busy: false, exag: 1 });
   const stateRef = useRef<PlanState>(state);
   stateRef.current = state;
 
@@ -229,6 +232,33 @@ export default function Planner() {
     if (m && mapReady && state.step !== STEP_SLOPE) (m.getSource("spot") as GeoJSONSource).setData(EMPTY_FC);
     if (state.step === STEP_SLOPE) setShowSlope(true);
   }, [state.step, mapReady]);
+  // 3D-Gelände nur im Schritt „Analyse“
+  useEffect(() => {
+    const m = map.current;
+    if (m && mapReady && state.step !== STEP_SLOPE && view3d.on) {
+      hideTerrain3D(m);
+      setView3d({ on: false, busy: false, exag: 1 });
+    }
+  }, [state.step, mapReady, view3d.on]);
+  const toggle3d = useCallback(async () => {
+    const m = map.current;
+    if (!m) return;
+    if (view3d.on) {
+      hideTerrain3D(m);
+      setView3d({ on: false, busy: false, exag: 1 });
+      return;
+    }
+    const pts = state.plan.zones.flatMap((z) => z.polygon[0]);
+    if (!pts.length) return;
+    const bbox: [number, number, number, number] = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1]))];
+    setView3d({ on: false, busy: true, exag: 1 });
+    try {
+      const r = await showTerrain3D(m, bbox, 1);
+      setView3d({ on: true, busy: false, reliefM: r.reliefM, exag: 1 });
+    } catch {
+      setView3d({ on: false, busy: false, exag: 1, error: true });
+    }
+  }, [view3d.on, state.plan.zones]);
   const showSpot = useCallback((p: LonLat) => {
     const m = map.current;
     if (!m) return;
@@ -604,6 +634,41 @@ export default function Planner() {
           <div className="pointer-events-none absolute left-1/2 top-16 z-20 flex -translate-x-1/2 items-center gap-3 whitespace-nowrap rounded-2xl bg-white/95 px-5 py-3 text-sm font-semibold shadow-lg" role="status" aria-live="polite">
             <span className="inline-block h-5 w-5 animate-spin rounded-full border-[3px] border-lawn border-t-transparent" />
             {state.step === STEP_SLOPE ? "Gelände wird analysiert …" : "Grundstück wird analysiert …"}
+          </div>
+        )}
+        {state.step === STEP_SLOPE && state.plan.zones.length > 0 && !slopeBusy && (
+          <div className="absolute left-3 top-16 z-10 flex flex-col items-start gap-2">
+            <button
+              onClick={() => void toggle3d()}
+              disabled={view3d.busy}
+              aria-pressed={view3d.on}
+              className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold shadow-md disabled:opacity-70"
+            >
+              {view3d.busy ? <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-brand border-t-transparent" /> : <span aria-hidden>⛰</span>}
+              {view3d.busy ? "3D-Gelände wird geladen …" : view3d.on ? "Zurück zur 2D-Karte" : "3D-Gelände anzeigen"}
+            </button>
+            {view3d.on && (
+              <div className="rounded-2xl bg-white/95 px-3 py-2 text-xs shadow-md">
+                <p>
+                  Höhenunterschied im Garten: <strong>{(view3d.reliefM ?? 0).toLocaleString("de-AT", { maximumFractionDigits: 1 })} m</strong>
+                </p>
+                <label className="mt-1 flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={view3d.exag > 1}
+                    onChange={(e) => {
+                      const exag = e.target.checked ? 2 : 1;
+                      if (map.current) setTerrainExaggeration(map.current, exag);
+                      setView3d((v) => ({ ...v, exag }));
+                    }}
+                    className="accent-[var(--color-brand)]"
+                  />
+                  Relief 2-fach überhöht
+                </label>
+                <p className="mt-1 text-anthracite-light">Mit zwei Fingern bzw. rechter Maustaste drehen und neigen.</p>
+              </div>
+            )}
+            {view3d.error && <p className="rounded-full bg-white px-3 py-1.5 text-xs shadow">Geländemodell gerade nicht erreichbar.</p>}
           </div>
         )}
         {parcelStatus === "loading" && <div className="absolute left-1/2 top-3 z-10 -translate-x-1/2 rounded-full bg-white px-4 py-2 text-sm shadow">Grundstück wird geladen …</div>}

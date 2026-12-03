@@ -13,7 +13,7 @@ import { useCatalog } from "./useCatalog";
 import { formatMowTime, mowHours } from "@/lib/recommend/mowtime";
 import { recommend } from "@/lib/recommend/engine";
 import { recommendationInput } from "./RecommendationPanel";
-import { slopeKey } from "./SlopePanel";
+import { effectiveSlope, slopeKey } from "./SlopePanel";
 import type { PlanState } from "./usePlanState";
 
 const fmt0 = new Intl.NumberFormat("de-AT", { maximumFractionDigits: 0 });
@@ -49,6 +49,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
     const number = inquiryNumber();
     setStatus({ kind: "working", text: "Planung wird als PDF erstellt …" });
     const sl = state.slope?.forKey === slopeKey(state) ? state.slope : null;
+    const eff = effectiveSlope(state);
     const plan = await captureMap("plan");
     const slopeImg = sl?.heatmap ? await captureMap("slope") : null;
     const logo = (await toDataUrl(logoSrc)) ?? (await toDataUrl(DEFAULT_LOGO));
@@ -99,6 +100,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
             dataDate: sl.terrain.dataDate,
           }
         : null,
+      slopeCustomer: eff?.corrected ? { title: eff.corrected.title, percent: eff.corrected.percent } : null,
       recommendation: {
         risk: rec.risk,
         riskText: rec.riskText,
@@ -151,7 +153,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
       ["Installationsadresse", data.address],
       ["Nachricht", form.message.trim() || "–"],
       ["Mähfläche", `${fmt0.format(areas.netMowingM2)} m²`],
-      ["Steigung", sl ? `bis ${fmt0.format(sl.terrain.stats.p95Percent)} % (einzeln ${fmt0.format(sl.terrain.stats.maxPlausiblePercent)} %)` : "unbekannt"],
+      ["Steigung", (sl ? `erkannt bis ${fmt0.format(sl.terrain.stats.p95Percent)} % (einzeln ${fmt0.format(sl.terrain.stats.maxPlausiblePercent)} %)` : "unbekannt") + (eff?.corrected ? ` · vom Kunden korrigiert: ${eff.corrected.title}` : "")],
       ["Bewertung", `${{ green: "Grün", yellow: "Gelb", red: "Rot" }[rec.risk]} – ${rec.riskText}`],
       ["Modell", data.recommendation.chosen?.name ?? "keines passend"],
       ["Wünsche", wishes.join(", ") || "–"],
@@ -160,7 +162,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
     ];
     const fd = new FormData();
     for (const [k, v] of rows) fd.append(k, v);
-    fd.append("_subject", `Mähroboter-Anfrage ${number} – ${data.customer.name}`);
+    fd.append("_subject", `Unverbindliche Anfrage für ein individuelles Angebot – Mähroboter ${number} – ${data.customer.name}`);
     fd.append("_replyto", data.customer.email);
     fd.append("_template", "table");
     fd.append("_captcha", "false");
@@ -203,7 +205,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
           1. PDF speichern
         </button>
         <a
-          href={`mailto:${COMPANY.inquiryEmail}?subject=${encodeURIComponent(`Mähroboter-Anfrage ${status.number}`)}&body=${encodeURIComponent(`Guten Tag,\n\nanbei meine Planung ${status.number} (PDF bitte anhängen).\n\n${form.name}\n${form.phone}`)}`}
+          href={`mailto:${COMPANY.inquiryEmail}?subject=${encodeURIComponent(`Unverbindliche Anfrage für ein individuelles Angebot – Mähroboter ${status.number}`)}&body=${encodeURIComponent(`Guten Tag,\n\nanbei meine Planung ${status.number} (PDF bitte anhängen).\n\n${form.name}\n${form.phone}`)}`}
           className="block w-full rounded-xl border-2 border-brand px-4 py-3 text-center font-bold text-brand"
         >
           2. E-Mail-Programm öffnen
@@ -214,7 +216,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
   const err = (ok: boolean) => (touched && !ok ? "border-red-500" : "border-black/15");
   return (
     <div className="space-y-4">
-      <h2 className="text-xl font-bold">Unverbindliche Anfrage</h2>
+      <h2 className="text-xl font-bold leading-tight">Unverbindliche Anfrage für ein individuelles Angebot</h2>
       <p className="text-sm text-anthracite-light">Wir schicken Ihre Planung als PDF an LET&apos;S DOIT ROTH und melden uns mit einem Angebot. Ihre Daten werden nur für diese Anfrage verwendet und nicht gespeichert.</p>
       <div className="space-y-3 text-sm">
         <Field label="Name *">
