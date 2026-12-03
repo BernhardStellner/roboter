@@ -109,6 +109,11 @@ export async function saveSettings(s: AdminSettings): Promise<AdminSettings> {
   return adminCall<AdminSettings>("settings", s);
 }
 
+export async function saveLegal(l: Record<string, string>): Promise<void> {
+  await adminCall("legal", l);
+  await loadSiteData(true);
+}
+
 export async function uploadImage(kind: "logo" | "product", file: File, id?: string): Promise<string> {
   const fd = new FormData();
   fd.set("kind", kind);

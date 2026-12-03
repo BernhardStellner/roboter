@@ -2,17 +2,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import BrandLogo, { DEFAULT_LOGO } from "@/components/BrandLogo";
 import { toCsv, parseCsv, readCsvFile } from "@/lib/admin/csv";
-import { addCustomProduct, adminCall, deleteProduct, downloadText, restoreProduct, saveProductPatches, saveSettings, uploadImage } from "@/lib/admin/client";
+import { addCustomProduct, adminCall, deleteProduct, downloadText, restoreProduct, saveLegal, saveProductPatches, saveSettings, uploadImage } from "@/lib/admin/client";
 import { deletedProducts } from "@/lib/products/merge";
 import type { AdminSettings } from "@/lib/admin/types";
 import type { Product } from "@/lib/products/types";
 import { loadSiteData } from "@/lib/site-data";
 import { MANUFACTURERS } from "@/components/planner/usePlanState";
+import { LegalLinks } from "@/components/legal/SiteFooter";
+import { LEGAL_FIELDS, type LegalInfo } from "@/lib/config/legal";
 import { PRIORITY_OPTIONS, PRIORITY_VALUE, priorityOf, type PriorityLevel } from "@/lib/recommend/priority";
 
 type Settings = AdminSettings;
 type Row = Pick<Product, "id" | "active" | "salesPriority" | "salesMode" | "priceCents" | "installationCents" | "articleNumber" | "areaPerHourM2" | "maxSlopePercent" | "maxEdgeSlopePercent">;
-type Tab = "produkte" | "preise" | "logo" | "import";
+type Tab = "produkte" | "preise" | "logo" | "import" | "impressum";
 
 /** Verfügbarkeit (ob ein Modell überhaupt empfohlen wird) */
 const AVAILABILITY: [Product["salesMode"], string][] = [
@@ -66,6 +68,7 @@ export default function AdminApp() {
                 ["preise", "Preisregeln"],
                 ["import", "Import / Export"],
                 ["logo", "Logo"],
+                ["impressum", "Impressum"],
               ] as [Tab, string][]
             ).map(([k, l]) => (
               <button key={k} onClick={() => setTab(k)} className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium ${tab === k ? "bg-brand text-white" : "hover:bg-black/5"}`}>
@@ -97,6 +100,8 @@ export default function AdminApp() {
         {tab === "preise" && <SettingsTab flash={flash} />}
         {tab === "import" && <ImportTab flash={flash} />}
         {tab === "logo" && <LogoTab flash={flash} />}
+        {tab === "impressum" && <LegalTab flash={flash} />}
+        <LegalLinks className="mt-10" />
       </div>
     </main>
   );
@@ -584,6 +589,54 @@ function Card({ title, hint, children }: { title: string; hint?: string; childre
       {hint && <p className="mt-1 text-sm text-anthracite-light">{hint}</p>}
       <div className="mt-4 grid gap-4 sm:grid-cols-2">{children}</div>
     </fieldset>
+  );
+}
+
+// ---------------- Impressum ----------------
+function LegalTab({ flash }: { flash: Flash }) {
+  const [l, setL] = useState<LegalInfo | null>(null);
+  useEffect(() => {
+    loadSiteData(true)
+      .then((d) => setL(d.settings.legal ?? {}))
+      .catch((e) => flash(false, e.message));
+  }, [flash]);
+  if (!l) return <p>Lade Impressum …</p>;
+  const missing = LEGAL_FIELDS.filter((f) => !l[f.key]?.trim()).length;
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    try {
+      await saveLegal(Object.fromEntries(LEGAL_FIELDS.map((f) => [f.key, l![f.key] ?? ""])));
+      flash(true, "Impressum gespeichert.");
+    } catch (err) {
+      flash(false, (err as Error).message);
+    }
+  }
+  return (
+    <form onSubmit={save} className="grid max-w-3xl gap-5">
+      <Card
+        title="Impressum"
+        hint={`Firmenname, Adresse und E-Mail stehen fix im Impressum. Diese Angaben ergänzen es. Leere Felder erscheinen auf der Impressum-Seite rot als „bitte ergänzen“${missing ? ` – derzeit fehlen ${missing}` : ""}. Bitte die Texte rechtlich prüfen lassen.`}
+      >
+        {LEGAL_FIELDS.map((f) => (
+          <label key={f.key} className="text-sm">
+            {f.label}
+            <input
+              value={l[f.key] ?? ""}
+              placeholder={f.hint}
+              maxLength={300}
+              onChange={(e) => setL({ ...l, [f.key]: e.target.value })}
+              className={`mt-1 w-full rounded-lg border px-3 py-2 ${l[f.key]?.trim() ? "border-black/15" : "border-orange-400 bg-orange-50"}`}
+            />
+          </label>
+        ))}
+      </Card>
+      <div className="flex flex-wrap items-center gap-4">
+        <button className="rounded-xl bg-accent px-6 py-3 font-bold text-white">Speichern</button>
+        <a href="/impressum" target="_blank" className="text-sm underline">
+          Impressum ansehen
+        </a>
+      </div>
+    </form>
   );
 }
 

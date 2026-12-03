@@ -1,3 +1,5 @@
+import { SOURCES_SHORT } from "@/lib/config/legal";
+const LEGAL_BASE = "roboter.roth-wt.com";
 /**
  * PDF der Anfrage – wird im Browser erzeugt (jsPDF, MIT-Lizenz) und nur per Mail an ROTH geschickt bzw. vom Kunden gespeichert.
  * Kein Speichern auf dem Server.
@@ -102,7 +104,9 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
       doc.setPage(i);
       doc.setDrawColor(220).setLineWidth(0.2).line(M, 284, W - M, 284);
       doc.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(120);
-      doc.text(clean(`${d.company.brand} · ${d.company.legalName} · ${d.company.street}, ${d.company.city} · ${d.company.email}`), M, 289);
+      doc.text(clean(`${d.company.brand} · ${d.company.legalName} · ${d.company.street}, ${d.company.city} · ${d.company.email}`), M, 288);
+      doc.setFontSize(6.5).text(clean(`Impressum: ${LEGAL_BASE}/impressum · Datenschutz: ${LEGAL_BASE}/datenschutz`), M, 292);
+      doc.setFontSize(7.5);
       doc.text(`Seite ${i} von ${n}`, W - M, 289, { align: "right" });
     }
   };
@@ -314,7 +318,7 @@ export async function buildInquiryPdf(d: InquiryPdfData): Promise<Blob> {
     8.5,
     90,
   );
-  para("Quellen: Luftbild basemap.at (CC BY 4.0); Kataster und Höhenmodell BEV – Bundesamt für Eich- und Vermessungswesen (CC BY 4.0). Produktfotos und Logos: jeweiliger Hersteller.", 8, 110);
+  para(`Quellen: ${SOURCES_SHORT}. Kataster und Höhenmodell: BEV – Bundesamt für Eich- und Vermessungswesen. Produktfotos und Logos: jeweiliger Hersteller. Details: ${LEGAL_BASE}/impressum#quellen`, 8, 110);
 
   footer();
   return doc.output("blob");

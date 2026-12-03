@@ -1,5 +1,6 @@
 import BrandLogo from "@/components/BrandLogo";
 import Link from "next/link";
+import SiteFooter from "@/components/legal/SiteFooter";
 import { COMPANY } from "@/lib/config/company";
 
 const STEPS = [
@@ -137,39 +138,7 @@ export default function Home() {
         </div>
       </section>
 
-      <footer className="bg-anthracite text-white/80">
-        <div className="mx-auto grid max-w-6xl gap-6 px-4 py-10 text-sm md:grid-cols-3">
-          <div>
-            <p className="font-semibold text-white">{COMPANY.legalName}</p>
-            <p>{COMPANY.street}</p>
-            <p>
-              {COMPANY.postcode} {COMPANY.city}
-            </p>
-            <p>
-              <a className="underline" href={`mailto:${COMPANY.email}`}>
-                {COMPANY.email}
-              </a>
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-white">Rechtliches</p>
-            {/* Entwürfe – juristische Prüfung ausstehend */}
-            <p>
-              <Link className="underline" href="/datenschutz">Datenschutz (Entwurf)</Link>
-            </p>
-            <p>
-              <Link className="underline" href="/impressum">Impressum (Entwurf)</Link>
-            </p>
-          </div>
-          <div>
-            <p className="font-semibold text-white">Kartendaten</p>
-            <p>
-              Datenquelle: <a className="underline" href="https://basemap.at">basemap.at</a> (CC BY 4.0) · Kataster und Höhendaten: BEV (CC BY 4.0) · ©
-              OpenStreetMap-Mitwirkende (ODbL)
-            </p>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter />
     </main>
   );
 }

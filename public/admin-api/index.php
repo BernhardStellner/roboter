@@ -194,9 +194,25 @@ switch ($action) {
             'reserveBasePercent' => (int)$d['reserveBasePercent'],
             'reserveByBrand' => $byBrand,
             'logo' => $cur['logo'] ?? null,
+            'legal' => $cur['legal'] ?? new stdClass(),
         ];
         write_json('einstellungen.json', $new);
         out($new);
+
+    case 'legal':
+        require_admin();
+        $d = body_json();
+        $keys = ['phone', 'management', 'companyRegister', 'registerCourt', 'vatId', 'business', 'chamber', 'authority', 'tradeLaw'];
+        $legal = [];
+        foreach ($keys as $k) {
+            $v = $d[$k] ?? '';
+            if (!is_string($v) || strlen($v) > 300) fail('Impressum: Angabe zu lang.');
+            $legal[$k] = trim(strip_tags($v));
+        }
+        $cur = read_json('einstellungen.json');
+        $cur['legal'] = $legal;
+        write_json('einstellungen.json', $cur);
+        out(['ok' => true, 'legal' => $legal]);
 
     case 'products':
         require_admin();

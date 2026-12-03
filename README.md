@@ -82,3 +82,10 @@ npm test
 
 Testdaten in `src/lib/__tests__` sind synthetisch (Rechtecke), keine echten Kundengrundstücke. Abgedeckt: Szenarien 1, 2, 4 und Teile von 8 aus den Abnahmekriterien,
 Fahrtkosten-Beispiel (28 km → 33,60 EUR), Kostenschätzung (2.081,60 EUR), USt-Aufteilung, Steigung auf geneigter Ebene.
+
+## Impressum, Datenschutz, Quellen
+
+- `/impressum` zeigt die fixen Firmendaten aus `src/lib/config/company.ts` und die im Admin (Reiter „Impressum“) gepflegten Angaben wie Firmenbuch, UID und Kammer. Leere Felder erscheinen rot als „bitte ergänzen“. Gespeichert wird in `/daten/einstellungen.json` unter `legal`.
+- `/datenschutz` beschreibt genau, was der Planer tut: keine Speicherung am Server, localStorage im Browser, Versand über formsubmit.co (USA, mit ausdrücklicher Einwilligung) und die direkt aufgerufenen Geodienste.
+- Die Datenquellen und Lizenzen (basemap.at, BEV, OpenStreetMap) stehen in `src/lib/config/legal.ts`. Sie erscheinen im Footer, im Impressum, im Planer und im PDF.
+- Beide Texte sind Entwürfe und müssen vor dem Livegang rechtlich geprüft werden.

@@ -1,6 +1,7 @@
 import { DEFAULT_INSTALLATION, type InstallationConfig } from "@/lib/pricing/installation";
 import { DEFAULT_TRAVEL_CONFIG, type TravelPricingConfig } from "@/lib/pricing/travel";
 import type { Product } from "@/lib/products/types";
+import { DEFAULT_LEGAL, normalizeLegal, type LegalInfo } from "@/lib/config/legal";
 
 /** Von ROTH im Admin gepflegte Einstellungen (liegen als /daten/einstellungen.json auf dem Webspace) */
 export interface AdminSettings {
@@ -12,6 +13,8 @@ export interface AdminSettings {
   reserveByBrand?: Record<string, number>;
   /** hochgeladenes Logo, z. B. "/daten/logo.png?v=…"; leer = Standardlogo */
   logo?: string | null;
+  /** Impressumsangaben (Firmenbuch, UID, Kammer …) */
+  legal?: LegalInfo;
 }
 
 export const DEFAULT_SETTINGS: AdminSettings = {
@@ -19,6 +22,7 @@ export const DEFAULT_SETTINGS: AdminSettings = {
   travel: DEFAULT_TRAVEL_CONFIG,
   reserveBasePercent: 25,
   logo: null,
+  legal: DEFAULT_LEGAL,
 };
 
 export function normalizeSettings(s: Partial<AdminSettings> | null | undefined): AdminSettings {
@@ -28,6 +32,7 @@ export function normalizeSettings(s: Partial<AdminSettings> | null | undefined):
     reserveBasePercent: Math.max(25, s?.reserveBasePercent ?? DEFAULT_SETTINGS.reserveBasePercent),
     reserveByBrand: Object.fromEntries(Object.entries(s?.reserveByBrand ?? {}).filter(([, v]) => typeof v === "number" && v >= 0 && v <= 100)),
     logo: typeof s?.logo === "string" && s.logo.startsWith("/daten/") ? s.logo : null,
+    legal: normalizeLegal(s?.legal),
   };
 }
 

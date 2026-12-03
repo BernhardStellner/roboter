@@ -1,5 +1,6 @@
 "use client";
 import BrandLogo from "@/components/BrandLogo";
+import { LegalLinks } from "@/components/legal/SiteFooter";
 import { apiFetch } from "@/lib/local-api";
 import maplibregl, { type GeoJSONSource, type Map as MLMap } from "maplibre-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -905,6 +906,7 @@ export default function Planner() {
             {checking ? "Weiter zum Anpassen" : "Weiter"}
           </button>}
         </div>
+        <LegalLinks className={`px-5 pb-2 ${productStage ? "mx-auto w-full max-w-3xl" : ""} ${!productStage && !sheetOpen ? "max-md:hidden" : ""}`} />
       </aside>
     </div>
   );

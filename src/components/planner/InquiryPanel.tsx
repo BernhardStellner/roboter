@@ -239,7 +239,7 @@ export default function InquiryPanel({ state, areas, captureMap }: Props) {
         <label className={`flex items-start gap-3 rounded-xl border p-3 ${touched && !form.consent ? "border-red-500" : "border-black/10"}`}>
           <input type="checkbox" checked={form.consent} onChange={(e) => setForm({ ...form, consent: e.target.checked })} className="mt-0.5 h-5 w-5 accent-brand" />
           <span>
-            Ich bin einverstanden, dass LET&apos;S DOIT ROTH meine Angaben und die Planung zur Bearbeitung meiner Anfrage verwendet und mich dazu kontaktiert. Details in der{" "}
+            Ich bin einverstanden, dass LET&apos;S DOIT ROTH meine Angaben und die Planung zur Bearbeitung meiner Anfrage verwendet und mich dazu kontaktiert. Die Anfrage wird über den E-Mail-Dienst formsubmit.co (USA) zugestellt; dieser Übermittlung stimme ich ausdrücklich zu. Widerruf jederzeit möglich. Details in der{" "}
             <Link href="/datenschutz" target="_blank" className="underline">
               Datenschutzerklärung
             </Link>
