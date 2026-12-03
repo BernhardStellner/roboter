@@ -38,6 +38,35 @@ export function slopePercent(grid: ElevationGrid): Float32Array {
   return out;
 }
 
+/**
+ * Glättet das Steigungsraster mit einem 3×3-Median: einzelne Ausreißer
+ * (Mauerkanten, Stufen, Messfehler im Geländemodell) fallen weg, echte Hänge bleiben.
+ */
+export function medianSmooth(slopes: Float32Array, w: number, h: number): Float32Array {
+  const out = new Float32Array(slopes.length).fill(NaN);
+  const buf: number[] = [];
+  for (let r = 0; r < h; r++) {
+    for (let c = 0; c < w; c++) {
+      const v = slopes[r * w + c];
+      if (!Number.isFinite(v)) continue;
+      buf.length = 0;
+      for (let dr = -1; dr <= 1; dr++) {
+        const rr = r + dr;
+        if (rr < 0 || rr >= h) continue;
+        for (let dc = -1; dc <= 1; dc++) {
+          const cc = c + dc;
+          if (cc < 0 || cc >= w) continue;
+          const x = slopes[rr * w + cc];
+          if (Number.isFinite(x)) buf.push(x);
+        }
+      }
+      buf.sort((a, b) => a - b);
+      out[r * w + c] = buf[buf.length >> 1];
+    }
+  }
+  return out;
+}
+
 export interface SlopeStats {
   sampleCount: number;
   meanPercent: number;

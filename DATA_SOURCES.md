@@ -12,7 +12,9 @@ Wo etwas nicht geprüft werden konnte, steht das ausdrücklich dabei.
 | Straßenkarte | basemap.at `geolandbasemap` (WMTS) | ✅ verifiziert | CC BY 4.0 (wie oben) | `basemap.ts` |
 | Grundstücksgrenzen | BEV Digitale Katastralmappe, WMS `BEVdataKAT` (GetFeatureInfo) | ✅ verifiziert | CC BY 4.0 (laut BEV-Metadaten) | `src/lib/providers/bev-parcels.ts` |
 | Nutzungsflächen (u. a. Gebäude, Gärten) | BEV WMS Layer `DKM_NFL` | ✅ verifiziert, Nutzungscodes zugeordnet | CC BY 4.0 | `src/lib/providers/bev-landuse.ts` |
-| Geländehöhe (DGM 1 m) | BEV ALS-Höhenraster DTM, Cloud-Optimized GeoTIFF | ✅ verifiziert, Stichtag 15.09.2025 | CC BY 4.0 | `src/lib/providers/bev-elevation.ts` |
+| Geländehöhe (DGM 1 m) | BEV ALS-Höhenraster DTM, Cloud-Optimized GeoTIFF | ✅ verifiziert, Stichtag 15.09.2025 | CC BY 4.0 | `src/lib/providers/bev-elevation.ts`, 3D-Ansicht `src/lib/terrain/terrain3d.ts` (Kacheln im Browser, Attribution in der Karte) |
+| Oberflächenhöhe (DOM 1 m) | BEV ALS-Höhenraster DSM, Cloud-Optimized GeoTIFF, gleiche Kachelung wie DTM | ✅ verifiziert (Range-Requests), Stichtag 15.09.2025 | CC BY 4.0 | `bev-elevation.ts` (model DSM) |
+| Luftbildfarbe für die Erkennung | basemap.at Orthofoto Zoom 19, serverseitig ausgewertet | ✅ verifiziert | CC BY 4.0, Namensnennung wie oben | `src/lib/providers/ortho-sampler.ts` |
 | Geländehöhe Ersatz (10 m) | Land NÖ OGD „Digitales Geländemodell – 10m“ | 📄 laut OGD-Liste vorhanden, nicht heruntergeladen | Quellenangabe „NÖGIS, Land NÖ“ | Fallback, Phase 3 |
 | Adresssuche (Entwicklung) | Photon (photon.komoot.io), OSM-Daten | ✅ verifiziert | ODbL; öffentlicher Server nur für faire Nutzung | `src/lib/providers/geocoding.ts` |
 | Adresssuche (Produktion, geplant) | BEV Adressregister Open Data (GeoPackage) | ✅ Download-Datei vorhanden (1,66 GB, Stichtag 01.10.2026) | lt. BEV-Katalog unentgeltlich, Lizenz vor Import im Metadatensatz bestätigen | Tabelle `address_points` |
@@ -83,6 +85,13 @@ Wo etwas nicht geprüft werden konnte, steht das ausdrücklich dabei.
 - atlas.noe.gv.at ist eine WebGIS-Anwendung; die von ihr genutzten Schnittstellen sind nicht als öffentliche API dokumentiert → nicht verwendet.
 - Land NÖ OGD (noe.gv.at, Kategorie „Geographie & Planung“): DGM und DOM mit 10 m Raster (EPSG:31259) als Download – gröber als BEV 1 m, nur als Ersatz.
 - Land NÖ Geodaten-Download: Daten im System BMN M34, „mit Quellenangabe (NÖGIS, Land NÖ) frei verwendbar“.
+
+## Automatische Erkennung (Schritt „Analyse“)
+
+- Objekthöhe = Oberflächenmodell (DSM) minus Geländemodell (DTM), 1-m-Raster. Ab 1 m Höhe: Objekt. Glatte, nicht grüne Objekte = Gebäude/Nebengebäude, raue oder grüne = Vegetation (Baum über lokale Höhenmaxima, Hecke wenn langgestreckt).
+- Luftbildfarbe je m²: Grünanteil → Rasen; hell und blau/türkis → Pool; grau, wenig gesättigt, hell → befestigte Fläche; braun → Beet/offener Boden. Dunkle Schatten werden nicht klassifiziert.
+- Kataster-Gebäude liefern saubere Umrisse und werden mit dem Höhenmodell gegengeprüft („sicher“ bzw. „unsicher“).
+- Grenzen: Die ALS-Befliegung kann älter sein als das Luftbild (gefällte Bäume, neue Gebäude). Unter Baumkronen wird Rasen angenommen. Alles bleibt Vorschlag; Schwellen stehen in `src/lib/detect/classify.ts`.
 
 ## Pflicht-Namensnennungen (UI und PDF)
 

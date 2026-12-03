@@ -1,7 +1,9 @@
 "use client";
 import type { AreaResult } from "@/lib/geo/area";
 import { OBSTACLE_CATALOG, POINT_CATALOG, SHAPE_LABELS, ZONE_COLORS, obstacleMeta, pointMeta, type Shape } from "@/lib/geo/catalog";
-import { lineLengthM, newId, offsetPoint, offsetPolygon, removeById } from "@/lib/geo/edit";
+import { lineLengthM, newId, offsetPoint, offsetPolygon, polygonDims, removeById, resizePolygon, rotatePolygon, scalePolygon } from "@/lib/geo/edit";
+import type { PolygonCoords } from "@/lib/geo/types";
+import { useEffect, useState } from "react";
 import type { GardenPlan, ObstacleKind, PointKind } from "@/lib/geo/types";
 import type { DrawTarget, Measurement } from "./useDrawEditor";
 
@@ -27,7 +29,7 @@ type Props = {
   };
 };
 
-function hint(t: DrawTarget, shape: Shape): string {
+export function hint(t: DrawTarget, shape: Shape): string {
   if (t.type === "corridor") return "Mittellinie des Durchgangs zeichnen: Punkte antippen, zum Beenden den letzten Punkt noch einmal antippen.";
   if (t.type === "measure") return "Strecke messen: Punkte antippen, zum Beenden den letzten Punkt noch einmal antippen.";
   if (t.type === "point") return "Position auf der Karte antippen.";
@@ -39,7 +41,7 @@ function hint(t: DrawTarget, shape: Shape): string {
   }[shape];
 }
 
-function targetLabel(t: DrawTarget): string {
+export function targetLabel(t: DrawTarget): string {
   if (t.type === "zone") return "Mähfläche";
   if (t.type === "obstacle") return obstacleMeta(t.kind).label;
   if (t.type === "point") return pointMeta(t.kind).label;
@@ -54,6 +56,17 @@ export default function AreasPanel({ plan, areas, updatePlan, editor }: Props) {
   const corridor = plan.corridors.find((c) => c.id === selectedId);
   const point = plan.points.find((p) => p.id === selectedId);
   const parcel = plan.parcels.find((p) => p.id === selectedId);
+
+  /** Geometrie des ausgewählten Polygons ändern (Zone, Hindernis oder Grundstück) */
+  const transform = (fn: (p: PolygonCoords) => PolygonCoords) => {
+    if (!selectedId) return;
+    updatePlan((p) => ({
+      ...p,
+      zones: p.zones.map((x) => (x.id === selectedId ? { ...x, polygon: fn(x.polygon) } : x)),
+      obstacles: p.obstacles.map((x) => (x.id === selectedId ? { ...x, polygon: fn(x.polygon) } : x)),
+    }));
+  };
+  const selPoly = zone?.polygon ?? obstacle?.polygon;
 
   const del = (id: string) => {
     updatePlan((p) => removeById(p, id));
@@ -176,7 +189,7 @@ export default function AreasPanel({ plan, areas, updatePlan, editor }: Props) {
                   ))}
                 </select>
               </label>
-              {obstacle.source === "suggestion_cadastre" && <p className="text-xs text-anthracite-light">Aus dem Kataster übernommen: {obstacle.label}</p>}
+              {obstacle.source === "suggestion_cadastre" && <p className="text-xs text-anthracite-light">Automatisch erkannt: {obstacle.label}</p>}
             </div>
           )}
           {corridor && (
@@ -224,6 +237,7 @@ export default function AreasPanel({ plan, areas, updatePlan, editor }: Props) {
               <span className="text-xs text-anthracite-light">Eckpunkte ziehen, um die Grenze zu korrigieren. Die Katastergrenze ist nur ungefähr.</span>
             </p>
           )}
+          {selPoly && <ShapeTools poly={selPoly} onChange={transform} />}
           <div className="mt-3 flex gap-2">
             {(zone || obstacle || point) && (
               <button onClick={copy} className="rounded-lg border border-black/15 px-3 py-1.5 text-xs font-semibold">
@@ -245,6 +259,20 @@ export default function AreasPanel({ plan, areas, updatePlan, editor }: Props) {
       {/* Werkzeuge */}
       {!target && (
         <div className="space-y-4">
+          {plan.parcels.length > 0 && plan.zones.length === 0 && (
+            <button
+              onClick={() =>
+                updatePlan((p) => ({
+                  ...p,
+                  zones: p.parcels.map((pc, i) => ({ id: newId(), name: i === 0 ? "Hauptfläche" : `Zone ${i + 1}`, color: ZONE_COLORS[i % ZONE_COLORS.length], polygon: [pc.polygon[0]] })),
+                }))
+              }
+              className="w-full rounded-2xl border-2 border-lawn px-4 py-3 text-left font-semibold text-lawn"
+            >
+              Ganzes Grundstück als Mähfläche übernehmen
+              <span className="block text-xs font-normal text-anthracite-light">Danach Haus, Terrasse und Beete als Hindernisse einzeichnen</span>
+            </button>
+          )}
           <button
             onClick={() => editor.startDrawing({ type: "zone" }, "polygon")}
             className="w-full rounded-2xl bg-lawn px-4 py-3 text-left font-semibold text-white"
@@ -316,7 +344,7 @@ export default function AreasPanel({ plan, areas, updatePlan, editor }: Props) {
               <ListRow key={z.id} active={z.id === selectedId} color={z.color} onClick={() => editor.select(z.id)} label={z.name} value={`${fmt0.format(areas.zones.find((x) => x.zoneId === z.id)?.netM2 ?? 0)} m²`} />
             ))}
             {plan.obstacles.map((o) => (
-              <ListRow key={o.id} active={o.id === selectedId} color={obstacleMeta(o.kind).color} onClick={() => editor.select(o.id)} label={obstacleMeta(o.kind).label} value={o.source === "suggestion_cadastre" ? "Kataster" : ""} />
+              <ListRow key={o.id} active={o.id === selectedId} color={obstacleMeta(o.kind).color} onClick={() => editor.select(o.id)} label={o.label ?? obstacleMeta(o.kind).label} value={o.source === "suggestion_cadastre" ? "Vorschlag" : ""} />
             ))}
             {plan.corridors.map((c) => (
               <ListRow key={c.id} active={c.id === selectedId} color="#ff7043" onClick={() => editor.select(c.id)} label="Durchgang" value={`${fmt1.format(lineLengthM(c.line))} m`} />
@@ -341,5 +369,50 @@ function ListRow(p: { active: boolean; color: string; label: string; value: stri
         <span className="text-xs text-anthracite-light">{p.value}</span>
       </button>
     </li>
+  );
+}
+
+/** Drehen, Größe ändern und Maße eingeben für das ausgewählte Polygon */
+function ShapeTools({ poly, onChange }: { poly: PolygonCoords; onChange: (fn: (p: PolygonCoords) => PolygonCoords) => void }) {
+  const d = polygonDims(poly);
+  const [len, setLen] = useState(d.lengthM.toFixed(1));
+  const [wid, setWid] = useState(d.widthM.toFixed(1));
+  useEffect(() => {
+    setLen(d.lengthM.toFixed(1));
+    setWid(d.widthM.toFixed(1));
+  }, [d.lengthM, d.widthM]);
+  const apply = () => {
+    const l = Number(len.replace(",", ".")), w = Number(wid.replace(",", "."));
+    if (l > 0.2 && w > 0.2 && l < 500 && w < 500) onChange((p) => resizePolygon(p, l, w));
+  };
+  const btn = "rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-xs font-semibold active:bg-black/5";
+  return (
+    <div className="mt-3 space-y-2 border-t border-black/5 pt-3">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="w-14 text-xs text-anthracite-light">Drehen</span>
+        <button className={btn} onClick={() => onChange((p) => rotatePolygon(p, 15))} aria-label="15 Grad nach links drehen">↺ 15°</button>
+        <button className={btn} onClick={() => onChange((p) => rotatePolygon(p, 5))} aria-label="5 Grad nach links drehen">↺ 5°</button>
+        <button className={btn} onClick={() => onChange((p) => rotatePolygon(p, -5))} aria-label="5 Grad nach rechts drehen">↻ 5°</button>
+        <button className={btn} onClick={() => onChange((p) => rotatePolygon(p, -15))} aria-label="15 Grad nach rechts drehen">↻ 15°</button>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="w-14 text-xs text-anthracite-light">Größe</span>
+        <button className={btn} onClick={() => onChange((p) => scalePolygon(p, 0.9))}>− 10 %</button>
+        <button className={btn} onClick={() => onChange((p) => scalePolygon(p, 1.1))}>+ 10 %</button>
+      </div>
+      <form
+        className="flex items-center gap-1.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          apply();
+        }}
+      >
+        <span className="w-14 text-xs text-anthracite-light">Maße</span>
+        <input aria-label="Länge in Metern" inputMode="decimal" value={len} onChange={(e) => setLen(e.target.value)} onBlur={apply} className="w-16 rounded-lg border border-black/15 px-2 py-1.5 text-xs" />
+        <span className="text-xs">×</span>
+        <input aria-label="Breite in Metern" inputMode="decimal" value={wid} onChange={(e) => setWid(e.target.value)} onBlur={apply} className="w-16 rounded-lg border border-black/15 px-2 py-1.5 text-xs" />
+        <span className="text-xs">m</span>
+      </form>
+    </div>
   );
 }

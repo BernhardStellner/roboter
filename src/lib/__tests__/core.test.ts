@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { computeAreas, validatePolygon } from "@/lib/geo/area";
+import { polygonDims, resizePolygon, rotatePolygon } from "@/lib/geo/edit";
 import { LocalProjection, type LonLat } from "@/lib/geo/projection";
 import type { GardenPlan, PolygonCoords } from "@/lib/geo/types";
 import { calculateTravelCost, DEFAULT_TRAVEL_CONFIG } from "@/lib/pricing/travel";
@@ -150,5 +151,28 @@ describe("Steigung", () => {
     const st = slopeStats(grid, sl);
     expect(st.meanPercent).toBeCloseTo(25, 3);
     expect(st.shareByClass["20-30"]).toBeCloseTo(1, 5);
+  });
+});
+
+describe("Objekte drehen und skalieren", () => {
+  const proj = new LocalProjection([15.28, 48.82]);
+  const rect = [[proj.toLonLat([0, 0]), proj.toLonLat([10, 0]), proj.toLonLat([10, 4]), proj.toLonLat([0, 4])]];
+  it("Maße eines Rechtecks", () => {
+    const d = polygonDims(rect);
+    expect(d.lengthM).toBeCloseTo(10, 1);
+    expect(d.widthM).toBeCloseTo(4, 1);
+  });
+  it("Drehen ändert Maße und Fläche nicht", () => {
+    const r = rotatePolygon(rect, 37);
+    const d = polygonDims(r);
+    expect(d.lengthM).toBeCloseTo(10, 1);
+    expect(d.widthM).toBeCloseTo(4, 1);
+    expect(computeAreas({ parcels: [], zones: [{ id: "z", name: "z", color: "#000", polygon: r }], obstacles: [], corridors: [], points: [] }).netMowingM2).toBeCloseTo(40, 0);
+  });
+  it("Maße setzen auf gedrehtem Rechteck", () => {
+    const r = resizePolygon(rotatePolygon(rect, 20), 6, 3);
+    const d = polygonDims(r);
+    expect(d.lengthM).toBeCloseTo(6, 1);
+    expect(d.widthM).toBeCloseTo(3, 1);
   });
 });

@@ -1,14 +1,13 @@
-import "server-only";
 import { fromUrl, type GeoTIFF } from "geotiff";
 import proj4 from "proj4";
 import { ProviderUnavailableError, type ElevationProvider, type ElevationWindow, type ProviderResult } from "./types";
 
 /**
- * BEV ALS-Geländehöhenraster (DTM) 1 m, CC BY 4.0.
+ * BEV ALS-Höhenraster 1 m (Gelände DTM und Oberfläche DSM), CC BY 4.0.
  *
  * Verifiziert am 2026-12-02: Cloud-Optimized GeoTIFF (BigTIFF, Float32, LZW, 512er-Kacheln),
  * 50 × 50 km Kacheln in EPSG:3035, Dateiname nach linker unterer Ecke:
- *   https://data.bev.gv.at/download/ALS/DTM/{stichtag}/ALS_DTM_CRS3035RES50000mN{N}E{E}.tif
+ *   https://data.bev.gv.at/download/ALS/{DTM|DSM}/{stichtag}/ALS_{DTM|DSM}_CRS3035RES50000mN{N}E{E}.tif
  * Der Server unterstützt HTTP-Range-Requests, daher werden nur die benötigten
  * Rasterblöcke (je ~80 KB) geladen, nicht die 4,7-GB-Datei.
  */
@@ -22,18 +21,25 @@ const TILE = 50_000;
 const NODATA = -9999;
 
 export interface BevElevationConfig {
-  baseUrl: string; // z. B. https://data.bev.gv.at/download/ALS/DTM
+  /** Basis ohne Modell, z. B. https://data.bev.gv.at/download/ALS */
+  baseUrl: string;
   stichtag: string; // z. B. 20250915
+  /** DTM = Geländemodell, DSM = Oberflächenmodell (mit Gebäuden und Vegetation). Verifiziert 2026-12-02, gleiche Kachelung. */
+  model?: "DTM" | "DSM";
 }
 
 export class BevAlsDtmProvider implements ElevationProvider {
-  readonly id = "bev-als-dtm-1m";
+  readonly id: string;
+  private readonly model: "DTM" | "DSM";
   private cache = new Map<string, Promise<GeoTIFF>>();
 
-  constructor(private readonly cfg: BevElevationConfig) {}
+  constructor(private readonly cfg: BevElevationConfig) {
+    this.model = cfg.model ?? "DTM";
+    this.id = `bev-als-${this.model.toLowerCase()}-1m`;
+  }
 
   private tileUrl(n: number, e: number) {
-    return `${this.cfg.baseUrl}/${this.cfg.stichtag}/ALS_DTM_CRS3035RES50000mN${n}E${e}.tif`;
+    return `${this.cfg.baseUrl}/${this.model}/${this.cfg.stichtag}/ALS_${this.model}_CRS3035RES50000mN${n}E${e}.tif`;
   }
 
   private open(n: number, e: number): Promise<GeoTIFF> {
@@ -93,8 +99,12 @@ export class BevAlsDtmProvider implements ElevationProvider {
     }
 
     return {
-      data: { width, height, cellSize: 1, values, originX: minX, originY: maxY, crs: "EPSG:3035", isTerrainModel: true },
-      attribution: { text: "Höhendaten: BEV – ALS Geländehöhenraster 1 m", url: "https://www.bev.gv.at", license: "CC BY 4.0" },
+      data: { width, height, cellSize: 1, values, originX: minX, originY: maxY, crs: "EPSG:3035", isTerrainModel: this.model === "DTM" },
+      attribution: {
+        text: this.model === "DTM" ? "Höhendaten: BEV – ALS Geländehöhenraster 1 m" : "Höhendaten: BEV – ALS Oberflächenhöhenraster 1 m",
+        url: "https://www.bev.gv.at",
+        license: "CC BY 4.0",
+      },
       dataDate: `${this.cfg.stichtag.slice(0, 4)}-${this.cfg.stichtag.slice(4, 6)}-${this.cfg.stichtag.slice(6, 8)}`,
     };
   }

@@ -1,4 +1,3 @@
-import "server-only";
 import type { LonLat } from "@/lib/geo/projection";
 import { ProviderUnavailableError, type ProviderResult, type RouteResult, type RoutingProvider } from "./types";
 
@@ -19,7 +18,7 @@ export class OsrmRoutingProvider implements RoutingProvider {
     const url = `${this.baseUrl}/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=false&alternatives=false`;
     let json: { code?: string; routes?: { distance: number; duration: number }[] };
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(10_000), headers: { "User-Agent": "roth-gartenplaner/0.1" } });
+      const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       json = await res.json();
     } catch (e) {
