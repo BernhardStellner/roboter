@@ -328,6 +328,36 @@ const CATALOG_BASE: Product[] = [
     }),
   ),
 
+  // Segway Navimow laut Online-Shop des Herstellers für DE/AT (de.navimow.com, Länderwahl „Österreich (EUR)“), abgerufen 03.12.2026.
+  // Der Shop nennt Preispaare ohne Kennzeichnung; als UVP gilt der höhere (reguläre) Wert. Achtung: Abruf im Black-Friday-Zeitraum, UVP bei Segway/ROTH bestätigen.
+  ...(
+    [
+      ["i205 AWD", 999, 500, 45, ["rtk", "vision"], "navimow-i2-awd-robot-lawn-mower", "Netz-RTK + Kamera, Allrad"],
+      ["i206 AWD", 949, 600, 45, ["rtk", "vision"], "navimow-i2-awd-robot-lawn-mower", "Netz-RTK + Kamera, Allrad"],
+      ["i208 AWD", 1099, 800, 45, ["rtk", "vision"], "navimow-i2-awd-robot-lawn-mower", "Netz-RTK + Kamera, Allrad"],
+      ["i208 LiDAR", 1199, 800, 45, ["vision"], "navimow-i2-lidar-robot-lawn-mower", "LiDAR + Kamera (als „Kamera“ geführt)"],
+      ["i210 LiDAR", 1249, 1000, 45, ["vision"], "navimow-i2-lidar-robot-lawn-mower", "LiDAR + Kamera (als „Kamera“ geführt)"],
+      ["i215 LiDAR", 1399, 1500, 45, ["vision"], "navimow-i2-lidar-robot-lawn-mower", "LiDAR + Kamera (als „Kamera“ geführt)"],
+      ["i220 LiDAR", 1599, 2000, 45, ["vision"], "navimow-i2-lidar-robot-lawn-mower", "LiDAR + Kamera (als „Kamera“ geführt)"],
+      ["i210 LiDAR Pro", 1599, 1000, 55, ["rtk", "vision"], "navimow-i2-lidar-pro-robot-lawn-mower", "LiDAR + Netz-RTK + Kamera, Allrad"],
+      ["i220 LiDAR Pro", 1999, 2000, 55, ["rtk", "vision"], "navimow-i2-lidar-pro-robot-lawn-mower", "LiDAR + Netz-RTK + Kamera, Allrad"],
+      ["X430", 2799, 3000, 84, ["rtk", "vision"], "navimow-x4-robot-lawn-mower", "Netz-RTK + 360°-Kamera, Allrad"],
+      ["X450", 3199, 5000, 84, ["rtk", "vision"], "navimow-x4-robot-lawn-mower", "Netz-RTK + 360°-Kamera, Allrad"],
+      ["i105E", 799, 500, 30, ["vision"], "navimow-i-robot-lawn-mower", "Kamera; Steigung laut Hersteller „30 % beim Klettern“"],
+      ["i108E", 1299, 800, 30, ["vision"], "navimow-i-robot-lawn-mower", "Kamera; Steigung laut Hersteller „30 % beim Klettern“"],
+    ] as const
+  ).map(([model, uvp, area, slope, nav, page, note]) =>
+    p({
+      manufacturer: "Segway Navimow", model, navigation: [...nav], uvp,
+      maxAreaM2: area, maxSlopePercent: slope, obstacleDetection: "camera", needsReferenceStation: false,
+      sources: [
+        src("https://de.navimow.com/", "AT", "UVP: höherer Preis im Hersteller-Shop (Länderwahl Österreich), nicht als UVP gekennzeichnet"),
+        src(`https://de.navimow.com/pages/${page}`, "DE", "Fläche laut Modellbezeichnung, Steigung und Navigation"),
+      ],
+      notes: [note, "UVP bei Segway bzw. im Einkauf bestätigen (Abruf im Black-Friday-Zeitraum)"],
+    }),
+  ),
+
   // Gardena
   p({
     manufacturer: "Gardena", model: "smart SILENO sense 400 m²", articleNumber: "19941-20", navigation: ["vision"], uvp: 999.99,
