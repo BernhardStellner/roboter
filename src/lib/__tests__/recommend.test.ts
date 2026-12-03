@@ -143,3 +143,28 @@ dd("Reserve je Marke", () => {
     ee(rp({ zoneCount: 1, obstacleCount: 0 }, r, "Husqvarna")).toBe(25);
   });
 });
+
+import { PRODUCT_CATALOG as PC } from "@/lib/products/catalog";
+import { recommend as rec2, RECOMMEND_RULES as RR2 } from "@/lib/recommend/engine";
+dd("Priorität und Allrad", () => {
+  const flat = { netMowingM2: 400, zoneCount: 1, slopeP95: 10, slopeMax: 15, edgeSlopeP95: 10, obstacleCount: 2, treeCount: 0, manufacturers: [], wirePreference: "any" as const };
+  tt("ebener Garten: kein Allrad-/Steilhangmodell an erster Stelle", () => {
+    const r = rec2(PC, flat, RR2);
+    ee(r.primary).not.toBeNull();
+    ee(r.primary!.product.maxSlopePercent!).toBeLessThan(60);
+  });
+  tt("steiler Garten: Allrad-Modell wird empfohlen", () => {
+    const r = rec2(PC, { ...flat, slopeP95: 55, slopeMax: 60 }, RR2);
+    ee(r.primary!.product.maxSlopePercent!).toBeGreaterThanOrEqual(55);
+  });
+  tt("Top-Priorität gewinnt unter passenden Modellen", () => {
+    const target = PC.find((p) => p.id === "gardena-smart-sileno-free-600-m")!;
+    const ps = PC.map((p) => (p.id === target.id ? { ...p, salesPriority: 30 } : p));
+    ee(rec2(ps, flat, RR2).primary!.product.id).toBe(target.id);
+  });
+  tt("Nur wenn nötig: kommt nicht zuerst", () => {
+    const first = rec2(PC, flat, RR2).primary!.product.id;
+    const ps = PC.map((p) => (p.id === first ? { ...p, salesPriority: 1 } : p));
+    ee(rec2(ps, flat, RR2).primary!.product.id).not.toBe(first);
+  });
+});

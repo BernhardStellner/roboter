@@ -8,18 +8,32 @@ import type { AdminSettings } from "@/lib/admin/types";
 import type { Product } from "@/lib/products/types";
 import { loadSiteData } from "@/lib/site-data";
 import { MANUFACTURERS } from "@/components/planner/usePlanState";
+import { PRIORITY_OPTIONS, PRIORITY_VALUE, priorityOf, type PriorityLevel } from "@/lib/recommend/priority";
 
 type Settings = AdminSettings;
 type Row = Pick<Product, "id" | "active" | "salesPriority" | "salesMode" | "priceCents" | "installationCents" | "articleNumber" | "areaPerHourM2" | "maxSlopePercent" | "maxEdgeSlopePercent">;
 type Tab = "produkte" | "preise" | "logo" | "import";
 
-const MODES: [Product["salesMode"], string][] = [
-  ["normal", "normal"],
-  ["preferred", "bevorzugt"],
+/** Verfügbarkeit (ob ein Modell überhaupt empfohlen wird) */
+const AVAILABILITY: [Product["salesMode"], string][] = [
+  ["normal", "lieferbar"],
   ["clearance", "Abverkauf"],
   ["do_not_recommend", "nicht empfehlen"],
   ["unavailable", "nicht lieferbar"],
 ];
+const availabilityOf = (m: Product["salesMode"]) => (m === "preferred" ? "normal" : m);
+const PRIORITY_LEVELS: [PriorityLevel, string][] = PRIORITY_OPTIONS.map((o) => [o.level, o.label]);
+function priorityPatch(level: PriorityLevel, mode: Product["salesMode"]): Partial<Row> {
+  return { salesPriority: PRIORITY_VALUE[level], ...(mode === "preferred" ? { salesMode: "normal" as const } : {}) };
+}
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-[11px] text-anthracite-light">{label}</span>
+      {children}
+    </div>
+  );
+}
 const NAV_LABEL = { wire: "Kabel", rtk: "Satellit (RTK)", vision: "Kamera" } as const;
 
 const toEur = (c: number | null) => (c == null ? "" : (c / 100).toFixed(2).replace(".", ","));
@@ -45,7 +59,7 @@ export default function AdminApp() {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3">
           <BrandLogo className="h-9 w-auto max-w-[140px] object-contain" />
           <h1 className="font-bold">Admin</h1>
-          <nav className="order-last flex w-full gap-1 overflow-x-auto md:order-none md:ml-6 md:w-auto">
+          <nav className="order-last flex w-full flex-wrap gap-1 md:order-none md:ml-6 md:w-auto">
             {(
               [
                 ["produkte", "Produkte"],
@@ -54,7 +68,7 @@ export default function AdminApp() {
                 ["logo", "Logo"],
               ] as [Tab, string][]
             ).map(([k, l]) => (
-              <button key={k} onClick={() => setTab(k)} className={`whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium ${tab === k ? "bg-brand text-white" : "hover:bg-black/5"}`}>
+              <button key={k} onClick={() => setTab(k)} className={`whitespace-nowrap rounded-lg px-2.5 py-2 text-sm font-medium ${tab === k ? "bg-brand text-white" : "hover:bg-black/5"}`}>
                 {l}
               </button>
             ))}
@@ -185,126 +199,138 @@ function ProductsTab({ flash }: { flash: Flash }) {
           }}
         />
       )}
-      <p className="mb-3 text-sm text-anthracite-light">
-        Preise in Euro inkl. MwSt. Installation leer = Pauschale aus „Preisregeln“. m²/h = Flächenleistung inkl. Ladepausen für die theoretische Mähzeit (Maus über das Feld zeigt die Herleitung). „Deaktiviert“ blendet ein Modell aus der Empfehlung aus (jederzeit wieder aktivierbar), „Löschen“ entfernt es aus der Liste (unten wiederherstellbar). Modelle mit „nicht lieferbar“ werden ebenfalls nicht empfohlen.
-      </p>
-      <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
-        <table className="w-full min-w-[1100px] text-sm">
-          <thead className="bg-black/[0.03] text-left text-xs text-anthracite-light">
-            <tr>
-              <th className="p-3">Foto</th>
-              <th className="p-3">Modell</th>
-              <th className="p-3">Artikelnr.</th>
-              <th className="p-3">UVP €</th>
-              <th className="p-3">Installation €</th>
-              <th className="p-3" title="Maximale Steigung laut Hersteller: Fläche / Rand">Steigung % (Rand)</th>
-              <th className="p-3" title="Flächenleistung inkl. Ladepausen, für die theoretische Mähzeit">m²/h</th>
-              <th className="p-3">Status</th>
-              <th className="p-3">Verkauf</th>
-              <th className="p-3">Priorität</th>
-              <th className="p-3">
-                <span className="sr-only">Löschen</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((p) => (
-              <tr key={p.id} className={`border-t border-black/5 ${edits[p.id] ? "bg-accent/5" : ""} ${val(p, "active") ? "" : "opacity-60"}`}>
-                <td className="p-2">
-                  <label className="group relative block h-14 w-16 cursor-pointer overflow-hidden rounded-lg bg-surface" title="Foto hochladen">
-                    {p.image ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img src={`${p.image.src}${p.image.src.includes("?") ? "&" : "?"}r=${imgV}`} alt="" className="h-full w-full object-contain" />
-                    ) : (
-                      <span className="grid h-full place-items-center text-[10px] text-anthracite-light">kein Foto</span>
-                    )}
-                    <span className="absolute inset-0 hidden place-items-center bg-black/50 text-[10px] font-bold text-white group-hover:grid">ändern</span>
-                    <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(p.id, e.target.files[0])} />
-                  </label>
-                </td>
-                <td className="p-3">
-                  <div className="font-semibold">
-                    {p.manufacturer} {p.model}
-                  </div>
-                  <div className="text-xs text-anthracite-light">
-                    {p.maxAreaM2 != null ? `${p.maxAreaM2.toLocaleString("de-AT")} m²` : "Fläche ?"} · {p.navigation.map((n) => NAV_LABEL[n]).join(", ")}
-                    {p.custom && " · selbst angelegt"}
-                  </div>
-                </td>
-                <td className="p-2">
-                  <input value={val(p, "articleNumber") ?? ""} onChange={(e) => set(p.id, { articleNumber: e.target.value || null })} className="w-32 rounded-lg border border-black/15 px-2 py-1.5" />
-                </td>
-                <td className="p-2">
-                  <EuroInput cents={val(p, "priceCents")} onChange={(c) => set(p.id, { priceCents: c })} placeholder="auf Anfrage" />
-                </td>
-                <td className="p-2">
-                  <EuroInput cents={val(p, "installationCents")} onChange={(c) => set(p.id, { installationCents: c })} placeholder="Pauschale" />
-                </td>
-                <td className="p-2">
-                  <div className="flex gap-1">
-                    <PctInput value={val(p, "maxSlopePercent")} onChange={(v) => set(p.id, { maxSlopePercent: v })} />
-                    <PctInput value={val(p, "maxEdgeSlopePercent")} onChange={(v) => set(p.id, { maxEdgeSlopePercent: v })} />
-                  </div>
-                </td>
-                <td className="p-2">
-                  <input
-                    inputMode="numeric"
-                    value={val(p, "areaPerHourM2") ?? ""}
-                    placeholder="?"
-                    title={p.areaPerHourBasis ?? "keine Herstellerangabe"}
-                    onChange={(e) => set(p.id, { areaPerHourM2: e.target.value.trim() ? Math.max(1, Math.round(Number(e.target.value) || 0)) || null : null })}
-                    className="w-16 rounded-lg border border-black/15 px-2 py-1.5 text-right"
-                  />
-                </td>
-                <td className="p-2 text-center">
-                  <button
-                    onClick={() => set(p.id, { active: !val(p, "active") })}
-                    aria-pressed={val(p, "active")}
-                    title={val(p, "active") ? "Modell deaktivieren (wird nicht mehr empfohlen)" : "Modell wieder aktivieren"}
-                    className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${val(p, "active") ? "bg-brand/10 text-brand" : "bg-black/10 text-anthracite-light"}`}
-                  >
-                    {val(p, "active") ? "● Aktiv" : "○ Deaktiviert"}
+      <div className="mb-3 grid gap-3 text-sm md:grid-cols-2">
+        <div className="rounded-2xl bg-white p-4 shadow-sm">
+          <p className="font-semibold">So wird empfohlen</p>
+          <ol className="mt-1 list-decimal space-y-0.5 pl-5 text-anthracite-light">
+            <li>Nur Modelle, die technisch passen (Fläche mit Reserve, Steigung, Wünsche des Kunden).</li>
+            <li>Darunter entscheidet die <strong className="text-anthracite">Priorität</strong>: 1 Top vor 2 Bevorzugt vor 3 Normal vor 4 Nur wenn nötig.</li>
+            <li>Bei gleicher Priorität: bessere Passform (Fläche), dann der günstigere Preis.</li>
+          </ol>
+          <p className="mt-1 text-anthracite-light">Allrad-/Steilhang-Modelle (ab 60 % Steigfähigkeit) rücken nur nach vorne, wenn der Garten mindestens 40 % steil ist.</p>
+        </div>
+        <div className="rounded-2xl bg-white p-4 shadow-sm text-anthracite-light">
+          <p>Preise in Euro inkl. MwSt. Installation leer = Pauschale aus „Preisregeln“. m²/h = Flächenleistung für die Mähzeit.</p>
+          <p className="mt-1">„Deaktiviert“ blendet ein Modell aus (wieder aktivierbar), „Löschen“ entfernt es (unten wiederherstellbar), „nicht lieferbar“ und „nicht empfehlen“ werden nie empfohlen.</p>
+          {filter.trim() && (
+            <label className="mt-2 flex flex-wrap items-center gap-2 text-anthracite">
+              Priorität für alle {shown.length} angezeigten Modelle:
+              <select
+                value=""
+                onChange={(e) => {
+                  const lv = e.target.value as PriorityLevel;
+                  if (lv) for (const p of shown) set(p.id, priorityPatch(lv, val(p, "salesMode")));
+                }}
+                className="rounded-lg border border-black/15 px-2 py-1"
+              >
+                <option value="">wählen …</option>
+                {PRIORITY_LEVELS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      </div>
+      <div className="divide-y divide-black/5 rounded-2xl bg-white shadow-sm">
+        {shown.map((p) => (
+          <div key={p.id} className={`flex flex-wrap items-end gap-x-3 gap-y-2 p-3 ${edits[p.id] ? "bg-accent/5" : ""} ${val(p, "active") ? "" : "opacity-60"}`}>
+            <label className="group relative block h-14 w-16 shrink-0 cursor-pointer self-center overflow-hidden rounded-lg bg-surface" title="Foto hochladen">
+              {p.image ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={`${p.image.src}${p.image.src.includes("?") ? "&" : "?"}r=${imgV}`} alt="" className="h-full w-full object-contain" />
+              ) : (
+                <span className="grid h-full place-items-center text-[10px] text-anthracite-light">kein Foto</span>
+              )}
+              <span className="absolute inset-0 hidden place-items-center bg-black/50 text-[10px] font-bold text-white group-hover:grid">ändern</span>
+              <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(e) => e.target.files?.[0] && upload(p.id, e.target.files[0])} />
+            </label>
+            <div className="min-w-[170px] flex-1 basis-[170px] self-center">
+              <div className="font-semibold leading-tight">
+                {p.manufacturer} {p.model}
+              </div>
+              <div className="text-xs text-anthracite-light">
+                {p.maxAreaM2 != null ? `${p.maxAreaM2.toLocaleString("de-AT")} m²` : "Fläche ?"} · {p.navigation.map((n) => NAV_LABEL[n]).join(", ")}
+                {p.custom && " · selbst angelegt"}
+              </div>
+            </div>
+            <Field label="Priorität">
+              <select
+                value={priorityOf(val(p, "salesPriority"), val(p, "salesMode"))}
+                onChange={(e) => set(p.id, priorityPatch(e.target.value as PriorityLevel, val(p, "salesMode")))}
+                className="rounded-lg border-2 border-brand/40 px-2 py-1.5 font-semibold"
+              >
+                {PRIORITY_LEVELS.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Artikelnr.">
+              <input value={val(p, "articleNumber") ?? ""} onChange={(e) => set(p.id, { articleNumber: e.target.value || null })} className="w-28 rounded-lg border border-black/15 px-2 py-1.5" />
+            </Field>
+            <Field label="UVP €">
+              <EuroInput cents={val(p, "priceCents")} onChange={(c) => set(p.id, { priceCents: c })} placeholder="auf Anfrage" />
+            </Field>
+            <Field label="Installation €">
+              <EuroInput cents={val(p, "installationCents")} onChange={(c) => set(p.id, { installationCents: c })} placeholder="Pauschale" />
+            </Field>
+            <Field label="Steigung % / Rand">
+              <div className="flex gap-1">
+                <PctInput value={val(p, "maxSlopePercent")} onChange={(v) => set(p.id, { maxSlopePercent: v })} />
+                <PctInput value={val(p, "maxEdgeSlopePercent")} onChange={(v) => set(p.id, { maxEdgeSlopePercent: v })} />
+              </div>
+            </Field>
+            <Field label="m²/h">
+              <input
+                inputMode="numeric"
+                value={val(p, "areaPerHourM2") ?? ""}
+                placeholder="?"
+                title={p.areaPerHourBasis ?? "keine Herstellerangabe"}
+                onChange={(e) => set(p.id, { areaPerHourM2: e.target.value.trim() ? Math.max(1, Math.round(Number(e.target.value) || 0)) || null : null })}
+                className="w-16 rounded-lg border border-black/15 px-2 py-1.5 text-right"
+              />
+            </Field>
+            <Field label="Verfügbarkeit">
+              <select value={availabilityOf(val(p, "salesMode"))} onChange={(e) => set(p.id, { salesMode: e.target.value as Product["salesMode"] })} className="rounded-lg border border-black/15 px-2 py-1.5">
+                {AVAILABILITY.map(([v, l]) => (
+                  <option key={v} value={v}>
+                    {l}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Status">
+              <button
+                onClick={() => set(p.id, { active: !val(p, "active") })}
+                aria-pressed={val(p, "active")}
+                title={val(p, "active") ? "Modell deaktivieren (wird nicht mehr empfohlen)" : "Modell wieder aktivieren"}
+                className={`whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-bold ${val(p, "active") ? "bg-brand/10 text-brand" : "bg-black/10 text-anthracite-light"}`}
+              >
+                {val(p, "active") ? "● Aktiv" : "○ Deaktiviert"}
+              </button>
+            </Field>
+            <div className="ml-auto">
+              {confirmDel === p.id ? (
+                <div className="flex items-center gap-2">
+                  <button onClick={() => void remove(p)} className="whitespace-nowrap rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-bold text-white">
+                    Ja, löschen
                   </button>
-                </td>
-                <td className="p-2">
-                  <select value={val(p, "salesMode")} onChange={(e) => set(p.id, { salesMode: e.target.value as Product["salesMode"] })} className="rounded-lg border border-black/15 px-2 py-1.5">
-                    {MODES.map(([v, l]) => (
-                      <option key={v} value={v}>
-                        {l}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td className="p-2">
-                  <input
-                    type="number"
-                    min={0}
-                    max={1000}
-                    value={val(p, "salesPriority")}
-                    onChange={(e) => set(p.id, { salesPriority: Math.max(0, Math.min(1000, Math.round(Number(e.target.value) || 0))) })}
-                    className="w-20 rounded-lg border border-black/15 px-2 py-1.5"
-                  />
-                </td>
-                <td className="p-2 text-right">
-                  {confirmDel === p.id ? (
-                    <div className="flex flex-col items-end gap-1">
-                      <button onClick={() => void remove(p)} className="whitespace-nowrap rounded-lg bg-red-600 px-2.5 py-1.5 text-xs font-bold text-white">
-                        Ja, löschen
-                      </button>
-                      <button onClick={() => setConfirmDel(null)} className="text-xs underline">
-                        Abbrechen
-                      </button>
-                    </div>
-                  ) : (
-                    <button onClick={() => setConfirmDel(p.id)} title="Modell löschen" aria-label={`${p.manufacturer} ${p.model} löschen`} className="rounded-lg border border-black/15 px-2.5 py-1.5 text-xs hover:border-red-600 hover:text-red-700">
-                      Löschen
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  <button onClick={() => setConfirmDel(null)} className="text-xs underline">
+                    Abbrechen
+                  </button>
+                </div>
+              ) : (
+                <button onClick={() => setConfirmDel(p.id)} title="Modell löschen" aria-label={`${p.manufacturer} ${p.model} löschen`} className="rounded-lg border border-black/15 px-2.5 py-1.5 text-xs hover:border-red-600 hover:text-red-700">
+                  Löschen
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
       </div>
       <p className="mt-3 text-xs text-anthracite-light">Priorität: höhere Zahl wird unter den technisch passenden Modellen zuerst empfohlen.</p>
       {removed.length > 0 && (

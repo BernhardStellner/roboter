@@ -1,3 +1,4 @@
+import { priorityRank } from "./priority";
 import type { Product } from "@/lib/products/types";
 
 /**
@@ -30,6 +31,10 @@ export const RECOMMEND_RULES = {
   /** Anzahl Alternativen (Stufe B) */
   alternatives: 3,
   weights: { area: 35, terrain: 30, wishes: 20, sales: 15 },
+  /** Modelle ab dieser Steigfähigkeit gelten als Allrad/Steilhang-Modelle … */
+  steepModelPercent: 60,
+  /** … und rücken nur nach vorne, wenn der Garten mindestens so steil ist */
+  steepNeedPercent: 40,
 };
 
 export type Stage = "A" | "B" | "C" | "D";
@@ -148,10 +153,13 @@ export function evaluate(p: Product, i: RecommendInput, r = RECOMMEND_RULES): Ev
       const fit = utilization > hi ? Math.max(0, 1 - (utilization - hi) / (1 - hi + 1e-9)) : utilization < lo ? Math.max(0.2, utilization / lo) : 1;
       score += w.area * fit;
     }
-    if (p.maxSlopePercent != null && i.slopeP95 != null) score += w.terrain * Math.min(1, Math.max(0, (p.maxSlopePercent - (i.slopeMax ?? i.slopeP95)) / 20));
+    // Gelände: passt oder passt nicht – mehr Steigfähigkeit als nötig bringt keine Punkte
+    if (p.maxSlopePercent != null && i.slopeP95 != null) score += w.terrain;
+    // Allrad/Steilhang-Modelle nur vorne, wenn die Steigung es verlangt
+    const steepNeed = Math.max(i.slopeP95 ?? 0, i.slopeMax ?? 0);
+    if (p.maxSlopePercent != null && p.maxSlopePercent >= r.steepModelPercent && steepNeed < r.steepNeedPercent) score -= w.terrain;
     score += w.wishes * ((mfOk ? 0.5 : 0) + (wireOk ? 0.5 : 0));
-    const salesBoost = p.salesMode === "preferred" || p.salesMode === "clearance" ? 1 : 0;
-    score += w.sales * Math.min(1, Math.max(0, p.salesPriority / 10 + salesBoost * 0.5));
+    if (p.salesMode === "clearance") score += w.sales * 0.5;
   }
   const risk: Risk = stage === "D" ? "red" : stage === "C" ? "yellow" : "green";
   return { product: p, stage, risk, score: Math.round(score * 10) / 10, utilization, exclusions, warnings, pros, matchesWishes, reservePercent: reserve };
@@ -161,7 +169,10 @@ export function recommend(products: Product[], i: RecommendInput, r = RECOMMEND_
   // nicht verkaufbare Modelle gar nicht erst anzeigen
   const offered = products.filter((p) => p.active && p.salesMode !== "unavailable" && p.salesMode !== "do_not_recommend");
   const evals = offered.map((p) => evaluate(p, i, r));
-  const byScore = (a: Evaluation, b: Evaluation) => b.score - a.score || (a.product.maxAreaM2 ?? Infinity) - (b.product.maxAreaM2 ?? Infinity) || a.product.id.localeCompare(b.product.id);
+  // Reihung: 1. Priorität aus dem Admin, 2. technische Eignung (Punkte), 3. günstigerer Preis
+  const price = (e: Evaluation) => e.product.priceCents ?? Infinity;
+  const byScore = (a: Evaluation, b: Evaluation) =>
+    priorityRank(b.product) - priorityRank(a.product) || b.score - a.score || price(a) - price(b) || a.product.id.localeCompare(b.product.id);
 
   const suitable = evals.filter((e) => e.stage === "B").sort((a, b) => Number(b.matchesWishes) - Number(a.matchesWishes) || byScore(a, b));
   const wishSuitable = suitable.filter((e) => e.matchesWishes);
