@@ -85,28 +85,28 @@ const CATALOG_BASE: Product[] = [
     manufacturer: "Husqvarna", model: "Automower 320 NERA", articleNumber: "970 81 98-12", navigation: ["wire", "rtk"], uvp: 2999,
     maxAreaM2: 3300, maxSlopePercent: 50, maxEdgeSlopePercent: 25, cutWidthCm: 24, cutHeightMm: [20, 60], noiseDb: 58, multiZone: true, obstacleDetection: "none",
     sources: [HQ_AT("automower-320nera"), src("https://husqvarna.com/uk/robotic-lawn-mowers/automower-320nera-with-husqvarna-epos", "UK")],
-    notes: ["In AT als Kabelversion; kabelfrei mit EPOS-Plug-in und Referenzstation (Zubehör)", "Bei unregelmäßigem Mähmuster 2.200 m²"],
+    notes: ["UVP vom 02.12.2026, Herstellerseite zeigt derzeit keinen Preis", "In AT als Kabelversion; kabelfrei mit EPOS-Plug-in und Referenzstation (Zubehör)", "Bei unregelmäßigem Mähmuster 2.200 m²"],
   }),
   p({
-    manufacturer: "Husqvarna", model: "Automower 435X AWD NERA mit EPOS", articleNumber: "970 74 52-00", navigation: ["rtk", "wire"],
+    manufacturer: "Husqvarna", model: "Automower 435X AWD NERA mit EPOS", articleNumber: "970 74 52-12", navigation: ["rtk", "wire"], uvp: 6299,
     maxAreaM2: 3500, maxSlopePercent: 70, maxEdgeSlopePercent: 50, cutWidthCm: 22, cutHeightMm: [30, 70], noiseDb: 60, multiZone: true, obstacleDetection: "ultrasonic", needsReferenceStation: true,
     sources: [HQ_AT("automower-435x-awd-nera-mit-kabelloser-epos-technologie"), src("https://husqvarna.com/ie/robotic-lawn-mowers/automower-435x-awd-nera-with-wire-free-technology", "IE")],
-    notes: ["Allradantrieb", "Mit systematischem Mähen laut Hersteller 5.000 m²", "UVP AT noch nicht erfasst"],
+    notes: ["Allradantrieb", "Mit systematischem Mähen laut Hersteller 5.000 m²"],
   }),
   p({
-    manufacturer: "Husqvarna", model: "Automower 310E NERA", articleNumber: "970 65 41-55", navigation: RTK,
-    maxAreaM2: 1000, maxSlopePercent: 30, maxEdgeSlopePercent: 20, cutWidthCm: 22, cutHeightMm: [20, 55], noiseDb: 60, multiZone: true, obstacleDetection: "none", needsReferenceStation: true,
+    manufacturer: "Husqvarna", model: "Automower 310E NERA", articleNumber: "970 81 97-12", navigation: ["rtk", "wire"], uvp: 2199,
+    maxAreaM2: 1500, maxSlopePercent: 30, maxEdgeSlopePercent: 20, cutWidthCm: 22, cutHeightMm: [20, 55], noiseDb: 60, multiZone: true, obstacleDetection: "none", needsReferenceStation: true,
     sources: [HQ_AT("automower-310e-nera"), src("https://www.husqvarna.com/uk/robotic-lawn-mowers/automower-310e-nera-with-husqvarna-epos/", "UK")],
-    notes: ["EPOS-Plug-in und Referenzstation im Lieferumfang", "Vergleichsübersicht nennt 1.500 m²", "UVP AT noch nicht erfasst"],
+    notes: ["EPOS-Plug-in und Referenzstation im Lieferumfang", "Begrenzung per Kabel oder virtuell", "UVP regulär; zeitweise Aktionspreis € 1.499"],
   }),
   p({
-    manufacturer: "Husqvarna", model: "Automower 305E NERA", navigation: ["rtk", "wire"],
+    manufacturer: "Husqvarna", model: "Automower 305E NERA", articleNumber: "970 81 96-30", navigation: ["rtk", "wire"], uvp: 1799,
     maxAreaM2: 900, maxSlopePercent: 30, maxEdgeSlopePercent: 20, cutWidthCm: 22, cutHeightMm: [20, 55], obstacleDetection: "none",
-    sources: [HQ_AT("automower-305e-nera"), HQ_GUIDE], notes: ["UVP AT noch nicht erfasst"],
+    sources: [HQ_AT("automower-305e-nera"), HQ_GUIDE],
   }),
   p({
     manufacturer: "Husqvarna", model: "Automower 312V", articleNumber: "970 83 11-12", navigation: ["vision"], uvp: 1799,
-    maxAreaM2: 1200, maxSlopePercent: 40, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "camera",
+    maxAreaM2: 1200, maxSlopePercent: 40, maxEdgeSlopePercent: 15, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "camera",
     sources: [HQ_AT("automower-312v"), HQ_GUIDE],
   }),
   p({
@@ -120,12 +120,12 @@ const CATALOG_BASE: Product[] = [
     sources: [HQ_AT("automower-305"), HQ_GUIDE],
   }),
   p({
-    manufacturer: "Husqvarna", model: "Automower Aspire R6V", navigation: ["vision"],
+    manufacturer: "Husqvarna", model: "Automower Aspire R6V", articleNumber: "970 84 08-12", navigation: ["vision"], uvp: 1099,
     maxAreaM2: 600, maxSlopePercent: 40, maxEdgeSlopePercent: 15, cutWidthCm: 22, cutHeightMm: [20, 50], obstacleDetection: "camera",
-    sources: [HQ_AT("automower-aspire-r6v"), HQ_GUIDE], notes: ["UVP AT noch nicht erfasst"],
+    sources: [HQ_AT("automower-aspire-r6v"), HQ_GUIDE],
   }),
   p({
-    manufacturer: "Husqvarna", model: "Automower Aspire R4", navigation: W, uvp: 899,
+    manufacturer: "Husqvarna", model: "Automower Aspire R4", articleNumber: "970 56 85-12", navigation: W, uvp: 899,
     maxAreaM2: 400, maxSlopePercent: 25, maxEdgeSlopePercent: 10, cutWidthCm: 16, cutHeightMm: [20, 45], obstacleDetection: "none",
     sources: [HQ_AT("automower-aspire-r4"), HQ_GUIDE],
   }),
@@ -165,12 +165,12 @@ const CATALOG_BASE: Product[] = [
   // ---------------- Kress (AT-Sortiment, RTKn) ----------------
   p({
     manufacturer: "Kress", model: "RTKn KR160E", navigation: RTK, uvp: 799,
-    maxAreaM2: 600, maxSlopePercent: 40,
-    sources: [KR_AT("kress-rtk%e2%81%bf-600-m%c2%b2-maehroboter-kr160e")], notes: [KRESS_NOTE, "Technische Daten noch nicht erfasst"],
+    maxAreaM2: 600, maxSlopePercent: 40, cutWidthCm: 20, noiseDb: 59,
+    sources: [KR_AT("kress-rtk%e2%81%bf-600-m%c2%b2-maehroboter-kr160e")], notes: [KRESS_NOTE],
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR171E", navigation: RTK, uvp: 1699, obstacleDetection: "camera",
-    maxAreaM2: 1500, maxSlopePercent: 40,
+    maxAreaM2: 1500, maxSlopePercent: 40, cutWidthCm: 20, noiseDb: 59,
     sources: [KR_SEASON, KR_AT("kress-rtk%e2%81%bf-1-500-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr171e")], notes: [KRESS_NOTE],
   }),
   p({
@@ -181,8 +181,8 @@ const CATALOG_BASE: Product[] = [
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR174E", navigation: RTK, uvp: 2999, obstacleDetection: "camera",
-    maxAreaM2: 5000, maxSlopePercent: 40,
-    sources: [KR_AT("kress-rtk%e2%81%bf-5-000-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr174e")], notes: [KRESS_NOTE, "Technische Daten noch nicht erfasst"],
+    maxAreaM2: 5000, maxSlopePercent: 40, cutWidthCm: 22, noiseDb: 68,
+    sources: [KR_AT("kress-rtk%e2%81%bf-5-000-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr174e")], notes: [KRESS_NOTE],
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR230E", navigation: RTK, uvp: 4999,
@@ -196,7 +196,7 @@ const CATALOG_BASE: Product[] = [
   }),
   p({
     manufacturer: "Kress", model: "RTKn KR234E", navigation: RTK, uvp: 7499, obstacleDetection: "camera",
-    maxAreaM2: 16000, maxSlopePercent: 40,
+    maxAreaM2: 16000, maxSlopePercent: 40, cutWidthCm: 35, noiseDb: 75,
     sources: [KR_SEASON, KR_AT("kress-rtk%e2%81%bf-16-000-m%c2%b2-rasenmaeherroboter-mit-oas-obstacle-avoidance-system-kr234e")], notes: [KRESS_NOTE],
   }),
   p({
@@ -205,9 +205,9 @@ const CATALOG_BASE: Product[] = [
     sources: [KR_AT("kress-rtk%e2%81%bf-24-000-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr236e"), src("https://www.kress.com/en-au/?p=1293428", "AU", "Modell KR236E.1")], notes: [KRESS_NOTE],
   }),
   p({
-    manufacturer: "Kress", model: "RTKn KR235E", navigation: RTK, uvp: 12999,
+    manufacturer: "Kress", model: "RTKn KR235E", navigation: RTK, uvp: null,
     maxAreaM2: 28000, maxSlopePercent: 40, cutWidthCm: 35, cutHeightMm: [10, 60], noiseDb: 75, multiZone: true, obstacleDetection: "camera", needsReferenceStation: false,
-    sources: [KR_AT("kress-rtk%e2%81%bf-28-000-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr235e"), src("https://www.kress.com/en-ie/?p=1293407", "IE")], notes: [KRESS_NOTE],
+    sources: [KR_AT("kress-rtk%e2%81%bf-28-000-m%c2%b2-rasenmaehroboter-mit-oas-obstacle-avoidance-system-kr235e"), src("https://www.kress.com/en-ie/?p=1293407", "IE")], notes: [KRESS_NOTE, "Auf kress.com/de-at derzeit ohne Preis und nicht im Saisonsortiment: Preis bei Kress anfragen"],
   }),
 
   // ---------------- Gardena (AT-Sortiment, Werte von gardena.com/at) ----------------
@@ -227,7 +227,7 @@ const CATALOG_BASE: Product[] = [
     [800, "19901-20", 679.99, "maehroboter-smart-sileno-max-800-m/970620803.html"],
     [1000, "19906-94", 924.99, "maehroboter-smart-sileno-max-1.000-m/970802347.html"],
     [1200, "19902-20", 999.99, "maehroboter-smart-sileno-max-1.200-m/970713003.html"],
-    [1500, null, 1149.99, "maehroboter-smart-sileno-max-1.500-m/970713103.html"],
+    [1500, "19903-20", 1149.99, "maehroboter-smart-sileno-max-1.500-m/970713103.html"],
   ] as const).map(([a, art, uvp, path]) =>
     p({
       manufacturer: "Gardena", model: `smart SILENO max ${a} m²`, articleNumber: art, navigation: W, uvp,
@@ -251,15 +251,15 @@ const CATALOG_BASE: Product[] = [
     sources: [GA_AT("maehroboter-sileno-minimo-500-m/970462903.html")],
   }),
   p({
-    manufacturer: "Gardena", model: "SILENO minimo 250 m²", navigation: W,
-    maxAreaM2: 250, maxSlopePercent: 25,
-    sources: [GA_AT("maehroboter-sileno-minimo-250-m/970462803.html")], notes: ["Steigung laut Gardena-Seitenbeschreibung", "UVP AT noch nicht erfasst"],
+    manufacturer: "Gardena", model: "SILENO minimo 250 m²", articleNumber: "15201-20", navigation: W, uvp: 399.99,
+    maxAreaM2: 250, maxSlopePercent: 25, maxEdgeSlopePercent: 10, cutWidthCm: 16,
+    sources: [GA_AT("maehroboter-sileno-minimo-250-m/970462803.html")], 
   }),
   // ---------------- Ergänzt am 03.12.2026 (AT-Herstellerseiten, UVP = regulärer Preis inkl. MwSt.) ----------------
   // Husqvarna Profi-Modelle (EPOS, kabellos mit Referenzstation)
   p({
-    manufacturer: "Husqvarna", model: "Automower 520 EPOS", navigation: RTK, uvp: 4199,
-    maxAreaM2: 5000, maxSlopePercent: 45, maxEdgeSlopePercent: 15, cutWidthCm: 24, cutHeightMm: [20, 60], needsReferenceStation: true,
+    manufacturer: "Husqvarna", model: "Automower 520 EPOS", articleNumber: "970 80 08-12", navigation: RTK, uvp: 4199,
+    maxAreaM2: 5000, maxSlopePercent: 45, maxEdgeSlopePercent: 15, cutWidthCm: 24, cutHeightMm: [20, 60], noiseDb: 62, needsReferenceStation: true,
     sources: [HQ_AT("automower-520epos")], notes: ["Profi-Modell", "EPOS-Referenzstation nötig"],
   }),
   p({
@@ -411,6 +411,25 @@ const AREA_RATE: Record<string, { areaPerHourM2: number; areaPerHourBasis: strin
   "kress-rtkn-kr174e": KR(5000),
   "kress-rtkn-kr230e": KR(8000),
   "kress-rtkn-kr236e": KR(24000),
+  "kress-rtkn-kr160e": KR(600),
+  "kress-rtkn-kr171e": KR(1500),
+  "kress-rtkn-kr233e": KR(12000),
+  "kress-rtkn-kr234e": KR(16000),
+  "kress-eyepilot-kr271e-mit-zerotrim-und-4g": { areaPerHourM2: Math.round(1500 / 24), areaPerHourBasis: "Kress: 1.500 m² in 24 h" },
+  "kress-eyepilot-kr273e-mit-zerotrim-und-4g": { areaPerHourM2: Math.round(3000 / 24), areaPerHourBasis: "Kress: 3.000 m² in 24 h" },
+  "kress-eyepilot-kr274e-mit-zerotrim": { areaPerHourM2: Math.round(10000 / 48), areaPerHourBasis: "Kress: 10.000 m² in 48 h" },
+  "gardena-smart-sileno-free-600-m": GA(600, 9),
+  "gardena-smart-sileno-free-700-m": GA(700, 10),
+  "gardena-smart-sileno-free-800-m": GA(800, 11),
+  "gardena-smart-sileno-free-1200-m": GA(1200, 17),
+  "gardena-smart-sileno-max-800-m": GA(800, 14),
+  "gardena-smart-sileno-max-1000-m": GA(1000, 19),
+  "gardena-smart-sileno-max-1200-m": GA(1200, 17),
+  "gardena-smart-sileno-max-1500-m": GA(1500, 22),
+  "gardena-smart-sileno-pro-600-m": GA(600, 18),
+  "gardena-sileno-city-600-m": GA(600, 13),
+  "gardena-sileno-minimo-500-m": GA(500, 12),
+  "gardena-sileno-minimo-250-m": GA(250, 5.5),
 };
 
 export const PRODUCT_CATALOG: Product[] = CATALOG_BASE.map((p) => {

@@ -32,7 +32,7 @@ Zieldomain: https://roboter.roth-wt.com
 4. `https://roboter.roth-wt.com/admin/` öffnen und das Admin-Passwort festlegen. Die Datei `EINRICHTEN` wird danach automatisch gelöscht.
 5. Einmal eine Testanfrage absenden. formsubmit.co schickt beim ersten Mal eine **Bestätigungsmail an garten@roth-wt.com**. Den Link darin anklicken, erst danach kommen die Anfragen an.
 
-Bei späteren Updates nur den Inhalt von `out/` erneut hochladen. Den Ordner **`daten/` nie überschreiben oder löschen**, dort liegen Preise, Fotos, Logo und das Admin-Passwort.
+Bei späteren Updates nur den Inhalt von `out/` erneut hochladen (als ein Paket: `cd out && zip -r ../roboter-update.zip .`; enthält keinen `daten`-Ordner). Den Ordner **`daten/` nie überschreiben oder löschen**, dort liegen Preise, Fotos, Logo und das Admin-Passwort.
 Passwort vergessen: per FTP `daten/zugang.php` löschen, `daten/EINRICHTEN` anlegen, Schritt 4 wiederholen.
 
 Voraussetzung am Webspace: PHP 8 (Standard bei World4you), HTTPS-Zertifikat für die Subdomain.

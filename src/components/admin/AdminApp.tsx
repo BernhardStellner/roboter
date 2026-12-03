@@ -185,7 +185,7 @@ function ProductsTab({ flash }: { flash: Flash }) {
         />
       )}
       <p className="mb-3 text-sm text-anthracite-light">
-        Preise in Euro inkl. MwSt. Installation leer = Pauschale aus „Preisregeln“. m²/h = Flächenleistung inkl. Ladepausen für die theoretische Mähzeit (Maus über das Feld zeigt die Herleitung). Inaktive oder „nicht lieferbar“ markierte Modelle werden nicht empfohlen.
+        Preise in Euro inkl. MwSt. Installation leer = Pauschale aus „Preisregeln“. m²/h = Flächenleistung inkl. Ladepausen für die theoretische Mähzeit (Maus über das Feld zeigt die Herleitung). „Deaktiviert“ blendet ein Modell aus der Empfehlung aus (jederzeit wieder aktivierbar), „Löschen“ entfernt es aus der Liste (unten wiederherstellbar). Modelle mit „nicht lieferbar“ werden ebenfalls nicht empfohlen.
       </p>
       <div className="overflow-x-auto rounded-2xl bg-white shadow-sm">
         <table className="w-full min-w-[1100px] text-sm">
@@ -198,7 +198,7 @@ function ProductsTab({ flash }: { flash: Flash }) {
               <th className="p-3">Installation €</th>
               <th className="p-3" title="Maximale Steigung laut Hersteller: Fläche / Rand">Steigung % (Rand)</th>
               <th className="p-3" title="Flächenleistung inkl. Ladepausen, für die theoretische Mähzeit">m²/h</th>
-              <th className="p-3">Aktiv</th>
+              <th className="p-3">Status</th>
               <th className="p-3">Verkauf</th>
               <th className="p-3">Priorität</th>
               <th className="p-3">
@@ -208,7 +208,7 @@ function ProductsTab({ flash }: { flash: Flash }) {
           </thead>
           <tbody>
             {shown.map((p) => (
-              <tr key={p.id} className={`border-t border-black/5 ${edits[p.id] ? "bg-accent/5" : ""}`}>
+              <tr key={p.id} className={`border-t border-black/5 ${edits[p.id] ? "bg-accent/5" : ""} ${val(p, "active") ? "" : "opacity-60"}`}>
                 <td className="p-2">
                   <label className="group relative block h-14 w-16 cursor-pointer overflow-hidden rounded-lg bg-surface" title="Foto hochladen">
                     {p.image ? (
@@ -256,7 +256,14 @@ function ProductsTab({ flash }: { flash: Flash }) {
                   />
                 </td>
                 <td className="p-2 text-center">
-                  <input type="checkbox" checked={val(p, "active")} onChange={(e) => set(p.id, { active: e.target.checked })} className="h-5 w-5 accent-[var(--color-brand)]" />
+                  <button
+                    onClick={() => set(p.id, { active: !val(p, "active") })}
+                    aria-pressed={val(p, "active")}
+                    title={val(p, "active") ? "Modell deaktivieren (wird nicht mehr empfohlen)" : "Modell wieder aktivieren"}
+                    className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-bold ${val(p, "active") ? "bg-brand/10 text-brand" : "bg-black/10 text-anthracite-light"}`}
+                  >
+                    {val(p, "active") ? "● Aktiv" : "○ Deaktiviert"}
+                  </button>
                 </td>
                 <td className="p-2">
                   <select value={val(p, "salesMode")} onChange={(e) => set(p.id, { salesMode: e.target.value as Product["salesMode"] })} className="rounded-lg border border-black/15 px-2 py-1.5">
