@@ -22,6 +22,11 @@ ErrorDocument 404 /404.html
   ExpiresActive On
   ExpiresByType application/javascript "access plus 1 year"
   ExpiresByType text/css "access plus 1 year"
+  # Fotos und Logos ohne Hash: nur kurz zwischenspeichern, damit Updates sofort sichtbar sind
+  ExpiresByType image/webp "access plus 1 hour"
+  ExpiresByType image/png "access plus 1 hour"
+  ExpiresByType image/jpeg "access plus 1 hour"
+  ExpiresByType image/svg+xml "access plus 1 hour"
 </IfModule>
 <FilesMatch "\.(html|json)$">
   <IfModule mod_headers.c>

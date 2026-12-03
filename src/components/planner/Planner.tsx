@@ -341,11 +341,12 @@ export default function Planner() {
   // ---- Malmodus ----
   /** Raster → Plan (Zonen und Nicht-mähen-Flächen) und Zustand */
   const applyGrid = useCallback(
-    (g: PaintGrid) => {
+    (g: PaintGrid, drawnOnCanvas = false) => {
       // „Nicht mähen“ gibt es nicht mehr: alles, was nicht grün ist, ist kein Mähbereich
       for (let i = 0; i < g.data.length; i++) if (g.data[i] === NO_MOW) g.data[i] = NONE;
       const rle = encodeRLE(g.data);
-      paintEditorRef.current?.markEncoded(rle);
+      // nur bei Pinselstrichen ist das Bild schon gezeichnet; sonst (Erkennung, Schieber) neu zeichnen
+      if (drawnOnCanvas) paintEditorRef.current?.markEncoded(rle);
       const v = vectorize(g);
       update((s) => ({
         ...s,
@@ -359,7 +360,7 @@ export default function Planner() {
     },
     [update],
   );
-  const paintEditor = usePaintEditor({ map: map.current, mapReady, active: state.step === STEP_AREAS, paint: state.paint, tool: paintTool, sizePx: paintSize, onStroke: applyGrid });
+  const paintEditor = usePaintEditor({ map: map.current, mapReady, active: state.step === STEP_AREAS, paint: state.paint, tool: paintTool, sizePx: paintSize, onStroke: (g: PaintGrid) => applyGrid(g, true) });
   const paintEditorRef = useRef(paintEditor);
   paintEditorRef.current = paintEditor;
 
