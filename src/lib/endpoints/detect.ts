@@ -1,7 +1,7 @@
 /** Läuft im Browser (statische Seite auf dem World4you-Webspace), früher eine Server-Route. */
 import proj4 from "proj4";
 import { z } from "zod";
-import { detect, type DetectedObject } from "@/lib/detect/classify";
+import { detect, lawnRings, type DetectedObject, type LawnBasis } from "@/lib/detect/classify";
 import { rasterizePolygons, type Pt } from "@/lib/detect/raster";
 import type { LonLat } from "@/lib/geo/projection";
 import { bboxOf, circlePolygon, clipToParcels, type Suggestion } from "@/lib/geo/suggestions";
@@ -11,6 +11,17 @@ import { providers } from "@/lib/providers/registry";
 import { NO_STORE, providerError } from "./common";
 import { assessQuality, slopePercent, slopeStats, SLOPE_CLASSES } from "@/lib/terrain/slope";
 
+
+/** letzte Erkennung (nur im Browser-Speicher), damit der Empfindlichkeitsschieber ohne neues Laden rechnen kann */
+let lastLawn: { basis: LawnBasis; toLonLat: (p: Pt) => LonLat; parcels: PolygonCoords[] } | null = null;
+
+/** Rasenflächen für eine Empfindlichkeit 0–1 aus der letzten Erkennung (null = keine Erkennung vorhanden) */
+export function lawnPolygonsFor(sensitivity: number): PolygonCoords[] | null {
+  if (!lastLawn) return null;
+  const { basis, toLonLat, parcels } = lastLawn;
+  const polys = lawnRings(basis, sensitivity).map((r): PolygonCoords => [r.map(toLonLat)]);
+  return clipToParcels(parcels, polys, 1).flatMap((c) => c.filter((x) => x.areaM2 >= 12).map((x) => x.polygon));
+}
 
 const Coord = z.tuple([z.number().min(9).max(17.5), z.number().min(46).max(49.1)]);
 const Body = z.object({
@@ -62,6 +73,7 @@ export async function POST(req: Request) {
     const rgb = await sampleColors(centers);
 
     const res = detect({ w, h, dtm: dtm.values as Float32Array, dsm: dsm.values as Float32Array, rgb, parcel, cadastreBuilding });
+    lastLawn = { basis: res.lawnBasis, toLonLat, parcels };
 
     // Vorschläge bauen
     const raw: { sg: Omit<Suggestion, "polygon" | "areaM2" | "id" | "status">; polygon: PolygonCoords; key: string }[] = [];

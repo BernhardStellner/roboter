@@ -66,3 +66,25 @@ describe("Raster-Werkzeuge", () => {
     expect(ring.length).toBe(4);
   });
 });
+
+import { colorFeatures as cf2, greenThreshold, lawnMaskFrom } from "@/lib/detect/classify";
+import { describe as d2, expect as e2, test as t2 } from "vitest";
+d2("Rasen vs. Pool", () => {
+  t2("türkises Poolwasser ist kein Rasen, Gras schon", () => {
+    e2(cf2(100, 190, 210).grassy).toBe(false);
+    e2(cf2(90, 160, 140).grassy).toBe(false);
+    e2(cf2(95, 130, 70).grassy).toBe(true);
+    e2(cf2(40, 60, 45).grassy).toBe(true);
+  });
+  t2("Schieber: mehr Empfindlichkeit = mehr Rasen, ausgeschlossene Zellen bleiben frei", () => {
+    const w = 10, h = 10, n = 100;
+    const exg = new Float32Array(n).map((_, i) => (i % 10) / 100); // 0 … 0,09
+    const grassy = new Uint8Array(n).fill(1);
+    const never = new Uint8Array(n);
+    never[55] = 1;
+    const low = lawnMaskFrom({ w, h, exg, grassy, never }, greenThreshold(0)).reduce((a, b) => a + b, 0);
+    const high = lawnMaskFrom({ w, h, exg, grassy, never }, greenThreshold(1));
+    e2(high.reduce((a, b) => a + b, 0)).toBeGreaterThan(low);
+    e2(high[55]).toBe(0);
+  });
+});

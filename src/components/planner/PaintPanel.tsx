@@ -18,9 +18,45 @@ export const PAINT_TOOLS: { tool: PaintTool; label: string; swatch: string }[] =
 ];
 
 /** Werkzeugleiste über der Karte (auch am Handy erreichbar) */
-export function PaintToolbar({ tool, setTool, size, setSize, areaM2, onNext }: { tool: PaintTool; setTool: (t: PaintTool) => void; size: number; setSize: (n: number) => void; areaM2: number; onNext?: () => void }) {
+export function PaintToolbar({
+  tool,
+  setTool,
+  size,
+  setSize,
+  areaM2,
+  onNext,
+  sensitivity,
+  onSensitivity,
+}: {
+  tool: PaintTool;
+  setTool: (t: PaintTool) => void;
+  size: number;
+  setSize: (n: number) => void;
+  areaM2: number;
+  onNext?: () => void;
+  /** Empfindlichkeit der automatischen Erkennung (0–1); nur wenn eine Erkennung vorliegt */
+  sensitivity?: number;
+  onSensitivity?: (v: number) => void;
+}) {
   return (
     <div className="pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl bg-white/95 p-2 shadow-lg">
+      {onSensitivity && sensitivity != null && (
+        <label className="flex w-full items-center gap-2 px-1 text-[11px] font-semibold md:text-xs">
+          <span className="shrink-0">Erkennung:</span>
+          <span className="shrink-0 text-anthracite-light">weniger</span>
+          <input
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={Math.round(sensitivity * 100)}
+            onChange={(e) => onSensitivity(Number(e.target.value) / 100)}
+            aria-label="Empfindlichkeit der Rasenerkennung"
+            className="h-6 min-w-0 flex-1 accent-[var(--color-lawn)]"
+          />
+          <span className="shrink-0 text-anthracite-light">mehr Rasen</span>
+        </label>
+      )}
       {onNext && (
         <div className="flex w-full items-center justify-between gap-2 px-1 md:hidden">
           <span className="text-sm leading-tight">
@@ -84,7 +120,7 @@ export default function PaintPanel({ areas, busy, hasPaint, onSuggest, onClear }
         Malen Sie auf dem Luftbild <strong className="text-lawn">grün</strong> an, was gemäht werden soll. Mit dem Radierer nehmen Sie Stellen wieder heraus, z. B. Beete, Teich oder Terrasse. Zum Verschieben der Karte „Verschieben“ wählen oder mit zwei Fingern ziehen.
       </p>
       <p className="rounded-2xl bg-surface p-3 text-xs text-anthracite-light">
-        <strong className="text-anthracite">Wichtig:</strong> Alles, was nicht grün eingezeichnet ist, wird nicht gemäht.
+        <strong className="text-anthracite">Wichtig:</strong> Alles, was nicht grün eingezeichnet ist, wird nicht gemäht. Gebäude, Pools und befestigte Flächen spart die Erkennung automatisch aus. Mit dem Schieber „Erkennung“ auf der Karte wird mehr oder weniger Rasen erkannt; danach können Sie mit Pinsel und Radierer nacharbeiten.
       </p>
       {busy && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Grundstück wird analysiert und vorgezeichnet …</div>}
       <div className="grid grid-cols-2 gap-2 text-center">

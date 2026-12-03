@@ -1,4 +1,4 @@
-import { close, components, dilate, elongation, open, outline, simplifyRing, type Pt } from "./raster";
+import { close, components, dilate, elongation, erode, open, outline, simplifyRing, type Pt } from "./raster";
 
 /**
  * Erkennung von Gebäuden, Bäumen, Hecken und Rasen auf einem 1-m-Raster.
@@ -19,8 +19,8 @@ export const DETECT_THRESHOLDS = {
   /** Grünanteil ab dem eine Zelle als Vegetation gilt */
   green: 0.03,
   /** Blau-/Türkisanteil ab dem eine helle Zelle als Pool gilt (Schatten sind auch bläulich, aber dunkel) */
-  blue: 0.15,
-  poolMinBright: 95,
+  blue: 0.1,
+  poolMinBright: 80,
   /** befestigt: wenig gesättigt, nicht grün, nicht zu dunkel (Schatten) */
   pavedMaxSat: 0.22,
   pavedMinBright: 90,
@@ -45,7 +45,7 @@ export type DetectedKind = "building" | "outbuilding" | "tree" | "hedge" | "shru
 /** Farbmerkmale je Zelle aus dem Luftbild */
 export function colorFeatures(r: number, g: number, b: number) {
   const sum = r + g + b;
-  if (!(sum > 0)) return { exg: NaN, blue: NaN, sat: NaN, bright: NaN, brown: NaN };
+  if (!(sum > 0)) return { exg: NaN, blue: NaN, sat: NaN, bright: NaN, brown: NaN, grassy: false };
   const max = Math.max(r, g, b), min = Math.min(r, g, b);
   return {
     /** Grünanteil (2G − R − B) / (R + G + B) */
@@ -58,6 +58,9 @@ export function colorFeatures(r: number, g: number, b: number) {
     bright: sum / 3,
     /** Braunanteil (offener Boden, Beete): R deutlich über B, kaum Grün */
     brown: (r - b) / sum,
+    /** Rasenfarbe: Grün dominiert und Blau deutlich darunter (türkises Poolwasser fällt so heraus) */
+    /** nicht wasserfarben (Pool, Teich): Blau nicht über Grün und kaum über Rot */
+    grassy: g > b && (b - r) / sum < 0.08,
   };
 }
 
@@ -87,6 +90,8 @@ export interface DetectInput {
 
 export interface DetectOutput {
   objects: DetectedObject[];
+  /** Grundlage für den Empfindlichkeitsschieber: Grünwert je Zelle und Zellen, die nie Mähfläche sind */
+  lawnBasis: LawnBasis;
   /** Zellen, die als Rasen erkannt wurden (vor der Vereinfachung) */
   lawnMask: Uint8Array;
   ndsm: Float32Array;
@@ -95,10 +100,11 @@ export interface DetectOutput {
 export function detect(inp: DetectInput, t = DETECT_THRESHOLDS): DetectOutput {
   const { w, h, dtm, dsm, rgb, parcel, cadastreBuilding } = inp;
   const n = w * h;
+  const grassy = new Uint8Array(n);
   const exg = new Float32Array(n), blue = new Float32Array(n), sat = new Float32Array(n), bright = new Float32Array(n), brown = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     const f = colorFeatures(rgb.r[i], rgb.g[i], rgb.b[i]);
-    exg[i] = f.exg; blue[i] = f.blue; sat[i] = f.sat; bright[i] = f.bright; brown[i] = f.brown;
+    exg[i] = f.exg; grassy[i] = f.grassy ? 1 : 0; blue[i] = f.blue; sat[i] = f.sat; bright[i] = f.bright; brown[i] = f.brown;
   }
   const ndsm = new Float32Array(n);
   for (let i = 0; i < n; i++) {
@@ -167,29 +173,35 @@ export function detect(inp: DetectInput, t = DETECT_THRESHOLDS): DetectOutput {
 
   // Farbflächen am Boden: Pool/Teich (blau), befestigt (grau), offener Boden/Beet (braun)
   const free = (i: number) => parcel[i] && !cadastreBuilding[i] && !solid[i] && !(ndsm[i] >= t.objectHeight);
+  // Pools auch über dem Boden (Aufstellpools sind im Höhenmodell ca. 1,2 m hoch)
+  const freePool = (i: number) => parcel[i] && !cadastreBuilding[i] && !(ndsm[i] >= 2.5);
   const colorClass = (kind: "pool" | "paved" | "soil", test: (i: number) => boolean) => {
     let m: Uint8Array = new Uint8Array(n);
-    for (let i = 0; i < n; i++) m[i] = free(i) && test(i) ? 1 : 0;
+    for (let i = 0; i < n; i++) m[i] = (kind === "pool" ? freePool(i) : free(i)) && test(i) ? 1 : 0;
     m = open(close(m, w, h), w, h);
     for (const comp of components(m, w, h).comps) {
       const cells = comp.cells.filter((k) => parcel[k]);
       if (cells.length < t.minColorArea) continue;
       objects.push({ kind, ring: simplifyRing(outline(cells, w), t.simplify), areaM2: cells.length, meanHeightM: 0, maxHeightM: 0, cadastreShare: 0 });
       if (kind === "pool") for (const k of cells) solid[k] = 1;
+      if (kind === "pool" || kind === "paved") for (const k of cells) never[k] = 1;
     }
   };
+  /** Zellen, die nie Mähfläche sind (Gebäude, Pools, Wasser, befestigte Flächen), mit 1 m Sicherheitsabstand bei Pools */
+  const never = new Uint8Array(n);
   colorClass("pool", (i) => blue[i] >= t.blue && bright[i] >= t.poolMinBright);
   colorClass("paved", (i) => exg[i] < 0.01 && blue[i] < t.blue && sat[i] <= t.pavedMaxSat && bright[i] >= t.pavedMinBright);
   colorClass("soil", (i) => exg[i] < 0.01 && brown[i] >= t.brown && sat[i] > t.pavedMaxSat && bright[i] >= 60);
 
   // Rasen: im Luftbild grün, im Grundstück, kein Gebäude. Vegetation (Baumkronen) zählt mit, weil darunter
   // meist gemäht wird und das Höhenmodell älter sein kann als das Luftbild (gefällte Bäume).
-  let lawn: Uint8Array = new Uint8Array(n);
-  for (let i = 0; i < n; i++) {
-    lawn[i] = parcel[i] && !cadastreBuilding[i] && !solid[i] && exg[i] >= t.green ? 1 : 0;
-  }
-  lawn = open(close(lawn, w, h), w, h);
-  for (let i = 0; i < n; i++) if (!parcel[i] || cadastreBuilding[i]) lawn[i] = 0;
+  // Pools mit Sicherheitsabstand
+  const poolCells = new Uint8Array(n);
+  for (let i = 0; i < n; i++) poolCells[i] = solid[i] && !cadastreBuilding[i] && blue[i] >= t.blue ? 1 : 0;
+  const poolPlus = dilate(poolCells, w, h);
+  for (let i = 0; i < n; i++) if (solid[i] || cadastreBuilding[i] || poolPlus[i] || !parcel[i]) never[i] = 1;
+  const lawnBasis: LawnBasis = { w, h, exg, grassy, never };
+  const lawn = lawnMaskFrom(lawnBasis, t.green);
   const lawnComps = components(lawn, w, h).comps;
   for (const comp of lawnComps) {
     if (comp.cells.length < t.minLawn) continue;
@@ -202,7 +214,48 @@ export function detect(inp: DetectInput, t = DETECT_THRESHOLDS): DetectOutput {
       cadastreShare: 0,
     });
   }
-  return { objects, lawnMask: lawn, ndsm };
+  return { objects, lawnMask: lawn, ndsm, lawnBasis };
+}
+
+export interface LawnBasis {
+  w: number;
+  h: number;
+  exg: Float32Array;
+  grassy: Uint8Array;
+  never: Uint8Array;
+}
+
+/** Schwelle des Grünwerts je Empfindlichkeit 0 (nur sattes Grün) … 1 (auch blasses, trockenes Gras) */
+export const greenThreshold = (sensitivity: number) => {
+  const s = Math.max(0, Math.min(1, sensitivity));
+  // Mitte = bisheriger Standard (0,03); rechts werden auch blasse, trockene oder beschattete Rasenflächen erkannt
+  return s <= 0.5 ? 0.05 - s * 0.04 : 0.03 - (s - 0.5) * 0.2;
+};
+
+/** Rasenmaske: grasgrün, nie in Gebäuden, Pools und befestigten Flächen; kleine Lücken geschlossen, Ausreißer entfernt */
+export function lawnMaskFrom(b: LawnBasis, threshold: number, grow = 0): Uint8Array {
+  const { w, h, exg, grassy, never } = b;
+  const n = w * h;
+  let lawn: Uint8Array = new Uint8Array(n);
+  for (let i = 0; i < n; i++) lawn[i] = !never[i] && exg[i] >= threshold && grassy[i] ? 1 : 0;
+  lawn = open(close(lawn, w, h), w, h);
+  // Schieber: Ränder um bis zu 2 m erweitern (beschattete Ränder, Strauchränder) bzw. 1 m zurücknehmen
+  for (let k = 0; k < grow; k++) lawn = dilate(lawn, w, h);
+  if (grow < 0) lawn = erode(lawn, w, h);
+  for (let i = 0; i < n; i++) if (never[i]) lawn[i] = 0;
+  return lawn;
+}
+
+/** Empfindlichkeit 0–1 → Grünschwelle und Randkorrektur */
+export const lawnParams = (sensitivity: number) => ({ threshold: greenThreshold(sensitivity), grow: sensitivity >= 0.9 ? 2 : sensitivity >= 0.7 ? 1 : 0 });
+
+/** Rasenflächen als Umrisse in Rasterkoordinaten (für den Empfindlichkeitsschieber) */
+export function lawnRings(b: LawnBasis, sensitivity: number, minLawn = DETECT_THRESHOLDS.minLawn, simplify = DETECT_THRESHOLDS.simplify): Pt[][] {
+  const { threshold, grow } = lawnParams(sensitivity);
+  const m = lawnMaskFrom(b, threshold, grow);
+  return components(m, b.w, b.h)
+    .comps.filter((c) => c.cells.length >= minLawn)
+    .map((c) => simplifyRing(outline(c.cells, b.w), simplify));
 }
 
 /** Lokale Maxima (5×5-Fenster) mit Mindesthöhe; Maxima näher als 3 m werden zusammengefasst (höchstes bleibt). */

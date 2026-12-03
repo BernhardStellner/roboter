@@ -20,6 +20,7 @@ import PaintPanel, { PaintToolbar } from "./PaintPanel";
 import { usePaintEditor, type PaintTool } from "./usePaintEditor";
 import { createGrid, encodeRLE, fillPolygons, MOW, NO_MOW, NONE, vectorize, type PaintGrid } from "@/lib/paint/mask";
 import { bboxOf } from "@/lib/geo/suggestions";
+import { lawnPolygonsFor } from "@/lib/endpoints/detect";
 import { ZONE_COLORS } from "@/lib/geo/catalog";
 import { LocalProjection } from "@/lib/geo/projection";
 import RecommendationPanel from "./RecommendationPanel";
@@ -362,20 +363,49 @@ export default function Planner() {
   const paintEditorRef = useRef(paintEditor);
   paintEditorRef.current = paintEditor;
 
+  /** Empfindlichkeit der Rasenerkennung (0 = nur sattes Grün, 1 = auch blasses Gras) */
+  const [sensitivity, setSensitivity] = useState(0.5);
+  const [hasDetection, setHasDetection] = useState(false);
+  /** Hindernisse der letzten Erkennung (Gebäude, Pools, Wege …), bleiben bei jeder Empfindlichkeit ausgespart */
+  const detectedObstacles = useRef<{ kind?: string; polygon: GardenPlan["zones"][number]["polygon"] }[]>([]);
+  /** Hindernisse, die nie gemäht werden; unsichere (Strauch, Beet) nur bei normaler oder geringer Empfindlichkeit */
+  const hardObstacles = (sens: number) => detectedObstacles.current.filter((o) => sens < 0.7 || (o.kind !== "sonstiges" && o.kind !== "gemuesebeet")).map((o) => o.polygon);
+  const paintBbox = useCallback((): [number, number, number, number] | null => {
+    const s = stateRef.current;
+    const parcels = s.plan.parcels.map((p) => p.polygon);
+    if (parcels.length) return bboxOf(parcels, 0);
+    if (s.address) {
+      // selbst einzeichnen: Bereich von 160 × 160 m um den gewählten Punkt
+      const pr = new LocalProjection(s.address.position);
+      const [a, b] = pr.toLonLat([-80, -80]);
+      const [c, d] = pr.toLonLat([80, 80]);
+      return [a, b, c, d];
+    }
+    return null;
+  }, []);
+  const sensTimer = useRef<number | undefined>(undefined);
+  const changeSensitivity = useCallback(
+    (v: number) => {
+      setSensitivity(v);
+      window.clearTimeout(sensTimer.current);
+      sensTimer.current = window.setTimeout(() => {
+        const lawn = lawnPolygonsFor(v);
+        const bbox = paintBbox();
+        if (!lawn || !bbox) return;
+        const g = createGrid(bbox, 8);
+        fillPolygons(g, lawn, MOW);
+        fillPolygons(g, hardObstacles(v), NONE);
+        applyGrid(g);
+      }, 120);
+    },
+    [applyGrid, paintBbox],
+  );
+
   /** neues Malraster, auf Wunsch aus Luftbild/Höhenmodell vorgezeichnet */
   const initPaint = useCallback(
     async (suggest: boolean) => {
-      const s = stateRef.current;
-      const parcels = s.plan.parcels.map((p) => p.polygon);
-      let bbox: [number, number, number, number] | null = null;
-      if (parcels.length) bbox = bboxOf(parcels, 0);
-      else if (s.address) {
-        // selbst einzeichnen: Bereich von 160 × 160 m um den gewählten Punkt
-        const pr = new LocalProjection(s.address.position);
-        const [a, b] = pr.toLonLat([-80, -80]);
-        const [c, d] = pr.toLonLat([80, 80]);
-        bbox = [a, b, c, d];
-      }
+      const parcels = stateRef.current.plan.parcels.map((p) => p.polygon);
+      const bbox = paintBbox();
       if (!bbox) return;
       const g = createGrid(bbox, 8);
       if (suggest && parcels.length) {
@@ -384,9 +414,11 @@ export default function Planner() {
           const r = await apiFetch("/api/detect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ parcels }) });
           if (!r.ok) throw new Error(String(r.status));
           const d = await r.json();
-          const sg = d.suggestions as { type: string; polygon: GardenPlan["zones"][number]["polygon"] }[];
-          fillPolygons(g, sg.filter((x) => x.type === "zone").map((x) => x.polygon), MOW);
-          fillPolygons(g, sg.filter((x) => x.type === "obstacle").map((x) => x.polygon), NONE);
+          const sg = d.suggestions as { type: string; kind?: string; polygon: GardenPlan["zones"][number]["polygon"] }[];
+          detectedObstacles.current = sg.filter((x) => x.type === "obstacle");
+          fillPolygons(g, lawnPolygonsFor(sensitivity) ?? sg.filter((x) => x.type === "zone").map((x) => x.polygon), MOW);
+          fillPolygons(g, hardObstacles(sensitivity), NONE);
+          setHasDetection(lawnPolygonsFor(sensitivity) != null);
           if (d.heatmap && d.heatmap.classes.length < 200_000)
             set((st) => ({ ...st, analysis: { forKey: analysisKey(st), suggestions: d.suggestions, terrain: d.terrain, detection: true, heatmap: d.heatmap } }));
         } catch {
@@ -397,7 +429,7 @@ export default function Planner() {
       }
       applyGrid(g);
     },
-    [applyGrid, set],
+    [applyGrid, set, paintBbox, sensitivity],
   );
   // Beim ersten Öffnen automatisch vorzeichnen
   useEffect(() => {
@@ -616,7 +648,16 @@ export default function Planner() {
         )}
         {state.step === STEP_AREAS && (
           <div className="pointer-events-none absolute inset-x-2 bottom-24 z-10 flex justify-center md:bottom-10">
-            <PaintToolbar tool={paintTool} setTool={setPaintTool} size={paintSize} setSize={setPaintSize} areaM2={areas.netMowingM2} onNext={next} />
+            <PaintToolbar
+              tool={paintTool}
+              setTool={setPaintTool}
+              size={paintSize}
+              setSize={setPaintSize}
+              areaM2={areas.netMowingM2}
+              onNext={next}
+              sensitivity={sensitivity}
+              onSensitivity={hasDetection ? changeSensitivity : undefined}
+            />
           </div>
         )}
         <PointCloud
