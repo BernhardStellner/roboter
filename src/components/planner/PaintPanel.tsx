@@ -117,10 +117,10 @@ export default function PaintPanel({ areas, busy, hasPaint, onSuggest, onClear }
     <div className="space-y-4">
       <h2 className="text-xl font-bold">Mähfläche einzeichnen</h2>
       <p className="text-sm text-anthracite-light">
-        Malen Sie auf dem Luftbild <strong className="text-lawn">grün</strong> an, was gemäht werden soll. Mit dem Radierer nehmen Sie Stellen wieder heraus, z. B. Beete, Teich oder Terrasse. Zum Verschieben der Karte „Verschieben“ wählen oder mit zwei Fingern ziehen.
+        Zeichnen Sie auf dem Luftbild <strong className="text-lawn">grün</strong> ein, was gemäht werden soll. Mit dem Radierer nehmen Sie Stellen wieder heraus, z. B. Beete, Teich oder Terrasse. Zum Verschieben der Karte „Verschieben“ wählen oder mit zwei Fingern ziehen.
       </p>
       <p className="rounded-2xl bg-surface p-3 text-xs text-anthracite-light">
-        <strong className="text-anthracite">Wichtig:</strong> Alles, was nicht grün eingezeichnet ist, wird nicht gemäht. Gebäude, Pools und befestigte Flächen spart die Erkennung automatisch aus. Mit dem Schieber „Erkennung“ auf der Karte wird mehr oder weniger Rasen erkannt; danach können Sie mit Pinsel und Radierer nacharbeiten.
+        <strong className="text-anthracite">Wichtig:</strong> Alles, was nicht grün eingezeichnet ist, wird nicht gemäht. Gebäude, Pools und befestigte Flächen spart die Erkennung automatisch aus. Mit dem Schieber „Erkennung“ auf der Karte wird mehr oder weniger Rasen erkannt; danach können Sie mit „Mähen“ und „Radierer“ nacharbeiten.
       </p>
       {busy && <div className="animate-pulse rounded-2xl bg-surface p-4 text-sm">Grundstück wird analysiert und vorgezeichnet …</div>}
       <div className="grid grid-cols-2 gap-2 text-center">
