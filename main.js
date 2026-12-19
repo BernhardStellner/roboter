@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Sky } from 'three/addons/objects/Sky.js';
 import * as P from './physics.js';
+import * as TX from './textures.js';
 
 {
 const $ = id => document.getElementById(id);
@@ -11,7 +12,7 @@ const lerpAng = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * 
 const tv = (v) => new THREE.Vector3(v.x, v.y, v.z);
 
 // ------------------------------------------------------------ Einstellungen
-const settings = { spot: 'water', wind: 18, size: 12, ctl: 'assist', q: 1.5 };
+const settings = { spot: 'water', wind: 22, size: 12, ctl: 'assist', q: 1.5, waves: 1.4 };
 try { Object.assign(settings, JSON.parse(localStorage.getItem('kite-settings') || '{}')); } catch (e) {}
 const saveSettings = () => { try { localStorage.setItem('kite-settings', JSON.stringify(settings)); } catch (e) {} };
 
@@ -48,6 +49,9 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 260 });
 sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
+const clouds = TX.makeClouds(0.45), cloudsRefl = new THREE.Mesh(clouds.geometry, clouds.material);
+clouds.position.y = 1500; cloudsRefl.position.y = 1500;
+scene.add(clouds);
 const hemi = new THREE.HemisphereLight(0xcfe6ff, 0x8a8070, 0.6);
 scene.add(hemi);
 const fogColor = new THREE.Color();
@@ -63,7 +67,9 @@ function setSky(mode) {
   const elev = snow ? 24 : 32, azi = snow ? 150 : 205;
   sunDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - elev), THREE.MathUtils.degToRad(azi));
   u.sunPosition.value.copy(sunDir);
-  skyScene.add(sky);
+  clouds.material.uniforms.uCover.value = snow ? 0.32 : 0.46;
+  clouds.material.uniforms.uSun.value.copy(sunDir);
+  skyScene.add(sky, cloudsRefl);
   cubeCam.update(renderer, skyScene);
   if (envRT) envRT.dispose();
   envRT = pmrem.fromScene(skyScene, 0.02);
@@ -80,7 +86,7 @@ function setSky(mode) {
 }
 
 // ------------------------------------------------------------ Wasser-Shader
-const WAVES_N = 4;
+const WAVES_N = 5;
 const waterUniforms = {
   uTime: { value: 0 },
   uW: { value: Array.from({ length: WAVES_N }, () => new THREE.Vector4()) },
@@ -91,6 +97,7 @@ const waterUniforms = {
   uFog: { value: fogColor },
   uFogD: { value: 0.0005 },
   uAmp: { value: 1 },
+  uNormal: { value: TX.waterNormal() },
 };
 const waterVS = `
 uniform float uTime; uniform vec4 uW[${WAVES_N}]; uniform vec4 uW2[${WAVES_N}]; uniform vec4 uIsland;
@@ -108,7 +115,7 @@ void main(){
 }`;
 const waterFS = `
 uniform float uTime; uniform vec4 uW[${WAVES_N}]; uniform vec4 uW2[${WAVES_N}]; uniform vec4 uIsland;
-uniform samplerCube uEnv; uniform vec3 uSun; uniform vec3 uFog; uniform float uFogD; uniform float uAmp;
+uniform samplerCube uEnv; uniform vec3 uSun; uniform vec3 uFog; uniform float uFogD; uniform float uAmp; uniform sampler2D uNormal;
 varying vec3 vWorld; varying float vH; varying float vAtt;
 float hash(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
@@ -122,17 +129,13 @@ void main(){
     g += uW[i].w*uW[i].z*cos(ph)*uW[i].xy;
   }
   g *= vAtt;
-  // feine Kräuselung (nur im Shader)
-  float df = 1.0-smoothstep(40.0,420.0,dist);
-  vec2 gd = vec2(0.0);
-  for(int i=0;i<6;i++){
-    float fi=float(i);
-    float ang = fi*1.71+0.4; vec2 dir=vec2(sin(ang),cos(ang));
-    float k = 2.2+fi*1.35; float w = sqrt(9.81*k);
-    float ph = k*dot(dir,p)-w*uTime+fi*2.1;
-    gd += (0.022/(1.0+fi*0.55))*k*cos(ph)*dir;
-  }
-  g += gd*df*(0.35+0.65*uAmp);
+  // feine Kräuselung: kachelbare Normal-Map in drei Maßstäben, mit dem Wind wandernd
+  float df = 1.0-smoothstep(60.0,700.0,dist);
+  vec2 n1 = texture2D(uNormal, p/13.0 + vec2(0.011,0.035)*uTime).xy*2.0-1.0;
+  vec2 n2 = texture2D(uNormal, vec2(p.y,-p.x)/37.0 + vec2(-0.017,0.021)*uTime).xy*2.0-1.0;
+  vec2 n3 = texture2D(uNormal, p/4.3 + vec2(0.06,0.09)*uTime).xy*2.0-1.0;
+  vec2 gd = n1*0.55 + n2*0.45 + n3*0.35*(1.0-smoothstep(10.0,80.0,dist));
+  g += gd*(0.15+0.85*df)*(0.075+0.035*min(uAmp,2.0));
   vec3 N = normalize(vec3(-g.x,1.0,-g.y));
   vec3 V = normalize(cameraPosition - vWorld);
   vec3 R = reflect(-V,N); R.y = abs(R.y);
@@ -230,7 +233,8 @@ function buildIsland() {
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  const sandN = TX.sandNormal(); sandN.repeat.set(W / 4, H / 4);
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, normalMap: sandN, normalScale: new THREE.Vector2(0.7, 0.7) }));
   m.receiveShadow = true;
   waterWorld.add(m);
   // Palmen
@@ -256,7 +260,26 @@ function buildIsland() {
 }
 
 let terrainNear = null, terrainCenter = new THREE.Vector2(1e9, 1e9);
-const snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78, metalness: 0 });
+function addSparkle(mat) {
+  mat.onBeforeCompile = sh => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpW;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvSpW = (modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpW;')
+      .replace('#include <dithering_fragment>', `#include <dithering_fragment>
+      { vec3 cell = floor(vSpW*10.0); float r = fract(sin(dot(cell, vec3(12.9898,78.233,37.719)))*43758.5453);
+        vec3 vd = normalize(cameraPosition - vSpW);
+        float tw = fract(r*13.7 + dot(vd, vec3(6.1,4.7,5.3))*1.3);
+        float gl = step(0.982, r) * smoothstep(0.8, 1.0, tw);
+        float fd = 1.0 - smoothstep(12.0, 60.0, length(cameraPosition - vSpW));
+        gl_FragColor.rgb += vec3(gl * fd * 1.4); }`);
+  };
+}
+const snowNrm = TX.snowNormal();
+snowNrm.repeat.set(200, 200);                       // 5-m-Kacheln, weltfest (Mesh-Zentren auf 40-m-Raster)
+const snowMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0, normalMap: snowNrm, normalScale: new THREE.Vector2(0.55, 0.55) });
+addSparkle(snowMat);
+const snowNrmFar = snowNrm.clone(); snowNrmFar.repeat.set(1800, 1800);
+const snowMatFar = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, normalMap: snowNrmFar, normalScale: new THREE.Vector2(0.45, 0.45) });
 function colorTerrain(g) {
   const pos = g.attributes.position, nor = g.attributes.normal;
   const col = new Float32Array(pos.count * 3);
@@ -293,7 +316,8 @@ function updateTerrain(x, z, force) {
   else { terrainNear = new THREE.Mesh(g, snowMat); terrainNear.receiveShadow = true; snowWorld.add(terrainNear); }
 }
 function buildSnow() {
-  const far = new THREE.Mesh(terrainGeo(9000, 200, 0, 0, -4), snowMat);
+  const far = new THREE.Mesh(terrainGeo(9000, 200, 0, 0, -4), snowMatFar);
+  far.receiveShadow = true;
   snowWorld.add(far);
   updateTerrain(0, 0, true);
   const mats = [];
@@ -424,6 +448,10 @@ const trail = (() => {
   };
 })();
 
+const targetRing = new THREE.Mesh(new THREE.TorusGeometry(1.6, 0.12, 8, 40),
+  new THREE.MeshBasicMaterial({ color: 0xe8412c, transparent: true, opacity: 0.7, depthWrite: false, fog: false }));
+targetRing.visible = false;
+scene.add(targetRing);
 const lineGeo = new THREE.BufferGeometry();
 lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(8 * 3), 3));
 const lines = new THREE.LineSegments(lineGeo, new THREE.LineBasicMaterial({ color: 0x2a2f36, transparent: true, opacity: 0.85 }));
@@ -457,6 +485,11 @@ function setupAssets(gltf) {
   for (const n of ['le_l', 'le_r', 'te_l', 'te_r']) kitePts[n] = get('kite_' + n) || kiteObj.getObjectByName('kite_' + n);
   barObj = A.bar; scene.add(barObj);
   for (const n of ['end_l', 'end_r', 'center']) barPts[n] = barObj.getObjectByName('bar_' + n);
+  // Board-Grafiken auf die Oberseiten
+  boardW.traverse(o => { if (o.isMesh) TX.planarUV(o.geometry, 'x', 'z', 1 / 1.38, 1 / 0.42, 0.5, 0.5); });
+  boardS.traverse(o => { if (o.isMesh) TX.planarUV(o.geometry, 'x', 'z', 1 / 1.55, 1 / 0.3, 0.5, 0.5); });
+  if (A.mats.board_top) { A.mats.board_top.map = TX.boardGraphic('#15a6c9'); A.mats.board_top.color.set(0xffffff); A.mats.board_top.needsUpdate = true; }
+  if (A.mats.snowb_top) { A.mats.snowb_top.map = TX.boardGraphic('#e0a614'); A.mats.snowb_top.color.set(0xffffff); A.mats.snowb_top.needsUpdate = true; }
   // Kite-Tuch etwas durchscheinend vom Licht
   if (A.mats.kite_main) A.mats.kite_main.side = THREE.DoubleSide;
 }
@@ -554,6 +587,23 @@ function readInput() {
   input.bx = clamp(dz(sticks.R.x) + k('ArrowRight') - k('ArrowLeft'), -1, 1);
   input.by = clamp(dz(sticks.R.y) + k('ArrowUp') - k('ArrowDown'), -1, 1);
   input.jump = jumpQueued; input.relaunch = relaunchQueued;
+  // Einfach-Modus: Stickposition = Kiteposition im Windfenster (so wie man es auf dem Bildschirm sieht)
+  input.kTarget = null;
+  if (sim && sim.assist) {
+    const ax = input.kx, ay = input.ky;
+    const active = sticks.L.id !== null ? Math.hypot(ax, ay) > 0.12 : (ax !== 0 || ay !== 0);
+    if (active) {
+      const sg = windowScreenSign();
+      input.kTarget = { phi: clamp(sg * ax * 82, -82, 82), eps: clamp(40 + ay * 44, 8, 86) };
+    }
+  }
+}
+// +1, wenn die linke Fensterseite (vom Fahrer aus) auf dem Bildschirm rechts erscheint
+const _cr = new THREE.Vector3(), _cu = new THREE.Vector3(), _cf = new THREE.Vector3();
+function windowScreenSign() {
+  const D = sim.dApp;
+  camera.matrixWorld.extractBasis(_cr, _cu, _cf);
+  return (D.z * _cr.x - D.x * _cr.z) >= 0 ? 1 : -1;
 }
 
 // ------------------------------------------------------------ Audio (Wind, Wasser)
@@ -603,14 +653,20 @@ function drawWindow(sim) {
   c.strokeStyle = 'rgba(26,79,138,.35)'; c.beginPath(); c.arc(cx, cy, R * 0.5, Math.PI, 0); c.stroke();
   // Kite: Azimut gegenüber scheinbarem Wind, Elevation
   const u = sim.kiteU, D = sim.dApp;
-  const S = { x: -D.z, z: D.x }; // links
+  const S = { x: D.z, z: -D.x }; // links vom Fahrer (wie in der Physik)
   const along = u.x * D.x + u.z * D.z, side = u.x * S.x + u.z * S.z;
   const az = Math.atan2(side, along); // + = links
   const el = Math.asin(clamp(u.y, -1, 1));
   const r = R * (1 - el / (Math.PI / 2));
   const x = cx - Math.sin(az) * r, y = cy - Math.cos(clamp(az, -1.6, 1.6)) * r * 0.0 - (R - r) * 0 - Math.max(0, Math.cos(az)) * 0;
   // Projektion: Fenster von hinten gesehen, Halbkreis
-  const px = cx - Math.sin(az) * Math.cos(el) * R, py = cy - Math.sin(el) * R;
+  const sg = windowScreenSign();
+  const px = cx + sg * Math.sin(az) * Math.cos(el) * R, py = cy - Math.sin(el) * R;
+  if (input.kTarget) {
+    const tp = input.kTarget.phi * Math.PI / 180, te = input.kTarget.eps * Math.PI / 180;
+    const tx = cx + sg * Math.sin(tp) * Math.cos(te) * R, ty = cy - Math.sin(te) * R;
+    c.strokeStyle = '#e8412c'; c.lineWidth = 2; c.beginPath(); c.arc(tx, ty, 7, 0, 7); c.stroke();
+  }
   c.fillStyle = sim.kiteDown ? '#c43424' : '#0f2238';
   c.beginPath(); c.arc(px, py, 5, 0, 7); c.fill();
   c.fillStyle = '#0f2238'; c.font = '10px Arial'; c.fillText('Fenster', 2, 10);
@@ -642,7 +698,7 @@ function hudUpdate(sim, dt) {
 
 // ------------------------------------------------------------ Kamera
 let camMode = 0;
-const camNames = ['Verfolger', 'Kite-Blick', 'Seite'];
+const camNames = ['Fenster', 'Verfolger', 'Seite'];
 function cycleCam() { camMode = (camMode + 1) % 3; $('bcam').textContent = camNames[camMode]; }
 $('bcam').addEventListener('click', cycleCam);
 const camPos = new THREE.Vector3(-10, 4, -10), camLook = new THREE.Vector3(), camFwd = new THREE.Vector3(1, 0, 0);
@@ -654,12 +710,13 @@ function updateCamera(sim, dt, kitePos) {
   camFwd.lerp(want, 1 - Math.exp(-dt * 1.6)).normalize();
   let target, look;
   if (camMode === 0) {
+    // schräg von Luv hinter dem Fahrer: Fahrer, Fahrtrichtung und das ganze Windfenster im Bild
+    const D = tv(sim.windDir);
+    target = p.clone().addScaledVector(camFwd, -7).addScaledVector(D, -9).add(new THREE.Vector3(0, 3.6, 0));
+    look = p.clone().add(new THREE.Vector3(0, 1.5, 0)).addScaledVector(camFwd, 4).lerp(kitePos, 0.3);
+  } else if (camMode === 1) {
     target = p.clone().addScaledVector(camFwd, -9.5).add(new THREE.Vector3(0, 3.4, 0));
     look = p.clone().addScaledVector(camFwd, 5).add(new THREE.Vector3(0, 1.6, 0)).lerp(kitePos, 0.2);
-  } else if (camMode === 1) {
-    const D = tv(sim.windDir);
-    target = p.clone().addScaledVector(D, -12).add(new THREE.Vector3(0, 4.5, 0));
-    look = p.clone().lerp(kitePos, 0.45);
   } else {
     const side = new THREE.Vector3(-camFwd.z, 0, camFwd.x);
     target = p.clone().addScaledVector(side, 13).add(new THREE.Vector3(0, 2.5, 0)).addScaledVector(camFwd, 2);
@@ -678,7 +735,7 @@ function updateCamera(sim, dt, kitePos) {
 let sim = null, running = false, menuOpen = true;
 const lastEvents = [];
 function newSim() {
-  sim = P.createSim({ mode: settings.spot === 'snow' ? 'snow' : 'water', windKn: settings.wind, area: settings.size, assist: settings.ctl === 'assist' });
+  sim = P.createSim({ mode: settings.spot === 'snow' ? 'snow' : 'water', windKn: settings.wind, area: settings.size, assist: settings.ctl === 'assist', waves: settings.waves });
   const w = sim.waves;
   for (let i = 0; i < WAVES_N; i++) {
     waterUniforms.uW.value[i].set(w[i].dx, w[i].dz, w[i].k, w[i].a);
@@ -785,6 +842,16 @@ function updateVisuals(dt) {
   [bc, le0, bc, le1, blx, te0, brx, te1].forEach((v, i) => la.setXYZ(i, v.x, v.y, v.z));
   la.needsUpdate = true;
 
+  // Zielmarker der Daumensteuerung
+  if (input.kTarget && !menuOpen) {
+    const D = s.dApp, Sx = D.z, Sz = -D.x;
+    const tp = input.kTarget.phi * Math.PI / 180, te = input.kTarget.eps * Math.PI / 180;
+    const d = new THREE.Vector3((Math.sin(tp) * Sx + Math.cos(tp) * D.x) * Math.cos(te), Math.sin(te), (Math.sin(tp) * Sz + Math.cos(tp) * D.z) * Math.cos(te));
+    targetRing.position.copy(p).add(new THREE.Vector3(0, 1, 0)).addScaledVector(d, s.L);
+    targetRing.lookAt(p.clone().add(new THREE.Vector3(0, 1, 0)));
+    targetRing.visible = true;
+  } else targetRing.visible = false;
+
   // Spray & Spur
   const sp = Math.hypot(s.vel.x, s.vel.z);
   const l = new THREE.Vector3(-s.heading.z, 0, s.heading.x);
@@ -839,13 +906,15 @@ function handleEvents() {
 
 // ------------------------------------------------------------ Menü
 const helpText = () => settings.ctl === 'assist'
-  ? '<b>Assist:</b> Linker Stick hoch/runter = Kite höher/tiefer (der Kite fliegt selbst auf die richtige Seite). Rechter Stick = Board drehen; zum Wenden über 90° drehen. <b>SPRUNG</b> schickt den Kite in den Zenit und poppt ab. In der Luft: rechter Stick links/rechts = Drehung, hoch/runter = Backroll.<br>Tastatur: W/S Kite · Pfeile Board · Leertaste Sprung · C Kamera.'
+  ? '<b>Einfach:</b> Mit dem linken Daumen zeigst du, wo der Kite stehen soll – so wie du ihn am Bildschirm siehst: oben = Zenit (wenig Zug), seitlich tief = viel Zug. Loslassen: der Kite fliegt automatisch richtig. Rechter Stick = Board lenken. <b>SPRUNG</b> schickt den Kite hoch und poppt ab; in der Luft rechter Stick = Drehung/Backroll.<br>Tastatur: WASD Kite · Pfeile Board · Leertaste Sprung · C Kamera.'
   : '<b>Profi:</b> Linker Stick links/rechts = Bar ziehen (Kite lenken), hoch = depowern, runter = Bar ran. Rechter Stick: links/rechts = Board drehen, runter = Kante. Springen: Kante setzen, Kite Richtung Zenit lenken, SPRUNG für den Pop, danach Kite zurücklenken.<br>Tastatur: A/D lenken · W/S Power · Pfeile Board · Leertaste Pop.';
 function syncMenu() {
   $('spot-water').setAttribute('aria-pressed', settings.spot === 'water');
   $('spot-snow').setAttribute('aria-pressed', settings.spot === 'snow');
   $('wind').value = settings.wind; $('windo').textContent = settings.wind + ' kn';
   $('size').value = settings.size; $('sizeo').textContent = settings.size + ' m²';
+  $('waves').value = settings.waves;
+  $('waveso').textContent = settings.waves < 0.6 ? 'Flach' : settings.waves < 1.1 ? 'Mittel' : settings.waves < 1.8 ? 'Groß' : 'Riesig';
   for (const b of $('ctl').children) b.setAttribute('aria-pressed', b.dataset.v === settings.ctl);
   for (const b of $('qual').children) b.setAttribute('aria-pressed', +b.dataset.v === settings.q);
   $('helptxt').innerHTML = helpText();
@@ -855,6 +924,8 @@ $('spot-water').onclick = () => { settings.spot = 'water'; syncMenu(); saveSetti
 $('spot-snow').onclick = () => { settings.spot = 'snow'; syncMenu(); saveSettings(); previewSpot(); };
 $('wind').oninput = e => { settings.wind = +e.target.value; syncMenu(); saveSettings(); };
 $('size').oninput = e => { settings.size = +e.target.value; syncMenu(); saveSettings(); };
+$('waves').oninput = e => { settings.waves = +e.target.value; syncMenu(); saveSettings(); };
+$('waves').onchange = () => previewSpot();
 $('ctl').onclick = e => { const b = e.target.closest('button'); if (b) { settings.ctl = b.dataset.v; syncMenu(); saveSettings(); } };
 $('qual').onclick = e => { const b = e.target.closest('button'); if (b) { settings.q = +b.dataset.v; syncMenu(); saveSettings(); resize(); } };
 $('start').onclick = () => { initAudio(); newSim(); toggleMenu(false); running = true; toast(sim.mode === 'snow' ? 'Hochplateau · los!' : 'Lagune · los!'); };
@@ -909,6 +980,8 @@ function frame(now) {
     camera.position.set(p.x + Math.cos(menuAng) * 14, p.y + 4 + Math.sin(menuAng * 0.7), p.z + Math.sin(menuAng) * 14);
     camera.lookAt(p.clone().lerp(K, 0.35));
   }
+  clouds.position.x = camera.position.x; clouds.position.z = camera.position.z;
+  clouds.material.uniforms.uTime.value = now / 1000;
   renderer.render(scene, camera);
 }
 

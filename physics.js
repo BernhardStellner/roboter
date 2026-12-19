@@ -28,15 +28,16 @@ export function islandD(x, z) {
   return Math.sqrt(dx * dx + dz * dz);
 }
 export function waveAtten(x, z) { return 0.12 + 0.88 * smooth(1.05, 2.6, islandD(x, z)); }
-export function makeWaves(windMs) {
-  // Wellenhöhe wächst mit dem Wind; Laufrichtung grob mit dem Wind (+Z)
-  const s = clamp(windMs / 10, 0.5, 1.6);
-  const spec = [ // Richtung (deg), Wellenlänge m, Amplitude m, Phase
-    [8, 38, 0.42, 0.0], [-22, 23, 0.22, 1.7], [35, 15, 0.12, 4.1], [-5, 9, 0.06, 2.3],
+export function makeWaves(windMs, waveScale = 1) {
+  // Windsee wächst mit dem Wind, Dünung mit der Wellen-Einstellung; Laufrichtung grob mit dem Wind (+Z)
+  const s = clamp(windMs / 10, 0.5, 2.0);
+  const spec = [ // Richtung (deg), Wellenlänge m, Amplitude m, Phase, Anteil Dünung (1) / Windsee (0)
+    [3, 72, 0.55, 0.9, 1], [8, 38, 0.38, 0.0, 0.5], [-22, 23, 0.22, 1.7, 0], [35, 15, 0.12, 4.1, 0], [-5, 9, 0.06, 2.3, 0],
   ];
-  return spec.map(([deg, lam, a, p]) => {
+  return spec.map(([deg, lam, a, p, sw]) => {
     const r = deg * Math.PI / 180, k = 2 * Math.PI / lam;
-    return { dx: Math.sin(r), dz: Math.cos(r), k, a: a * s, w: Math.sqrt(G * k), p };
+    const amp = a * (sw * waveScale + (1 - sw) * s * (0.6 + 0.4 * waveScale));
+    return { dx: Math.sin(r), dz: Math.cos(r), k, a: amp, w: Math.sqrt(G * k), p };
   });
 }
 export function waterH(waves, x, z, t) {
@@ -94,7 +95,7 @@ export function createSim(o) {
   const windMs = o.windKn * 0.5144;
   const s = {
     mode: o.mode, assist: o.assist !== false, area: o.area || 12, L: o.lineLen || 22,
-    windMs, windDir: V(0, 0, 1), waves: makeWaves(windMs), rho: o.mode === 'snow' ? 1.3 : 1.2,
+    windMs, windDir: V(0, 0, 1), waves: makeWaves(windMs, o.waves ?? 1), rho: o.mode === 'snow' ? 1.3 : 1.2,
     t: 0, mass: 80,
     pos: V(0, 0, 0), vel: V(0, 0, 0), heading: V(1, 0, 0), normal: V(0, 1, 0),
     grounded: true, surface: o.mode === 'snow' ? 'snow' : 'water',
@@ -178,29 +179,37 @@ export function step(s, inp, dt) {
         eps = 28 + 14 * Math.sin(s.t * 2.0);
         phi = sideSign * (46 + 12 * Math.cos(s.t * 2.0));
       }
+      // Direktsteuerung: Daumenposition = Zielposition im Windfenster
+      const tgt = inp.kTarget && s.jumpT <= 0 && !s.crashed ? inp.kTarget : null;
+      let side = sideSign;
+      if (tgt) { phi = tgt.phi; eps = tgt.eps; side = Math.sign(phi) || sideSign; }
       if (s.crashed) { eps = 75; }
-      const onSide = dot(u, S) * sideSign;
-      if (onSide < -0.12) eps = 84;   // Kite über den Zenit auf die neue Seite führen
+      const onSide = dot(u, S) * side;
+      if (onSide < -0.12 && Math.abs(phi) > 12) eps = Math.max(eps, 84);   // über den Zenit auf die neue Seite
+      s.kiteTarget = { phi, eps };
       const ut = dirFromAngles(s, phi, eps);
       let Td = sub(ut, mul(u, dot(u, ut)));
       if (len(Td) < 1e-4) Td = T; else Td = norm(Td);
       if (u.y < 0.26 && T.y < 0.2) Td = norm(sub(UP, mul(u, u.y)));   // Sicherheit: nie in den Boden lenken
       const ang = Math.atan2(dot(u, cross(T, Td)), dot(T, Td));
-      steer = clamp(ang * 2.2, -1, 1);
+      steer = clamp(ang * 2.6, -1, 1);
+      // nahe am Ziel bremst der Kite ab und "steht" dort (spielerische Vereinfachung)
+      s.hold = tgt ? smooth(3, 14, Math.acos(clamp(dot(u, ut), -1, 1)) * 180 / Math.PI) : 1;
       // automatisches Depowern: begrenzt den Dauerzug, beim Sprung mehr erlaubt
-      const cap = s.jumpT > 0 || !s.grounded ? 2600 : 1150;
+      const cap = !s.grounded ? 0.6 * s.mass * G / Math.max(u.y, 0.4) : s.jumpT > 0 ? 2000 : 1150;   // in der Luft: Gleitflug statt Raketenstart
       powerTarget = clamp(cap / Math.max(1, s.tensionRaw || 1), 0.3, 1);
     } else {
       steer = clamp(inp.kx, -1, 1);
       powerTarget = clamp(0.7 - 0.3 * inp.ky, 0.35, 1);
     }
     s.steer = steer;
-    s.power += (powerTarget - s.power) * Math.min(1, dt * 4);
+    s.power += (powerTarget - s.power) * Math.min(1, dt * (s.assist && !s.grounded ? 12 : 4));
     T = rotAxis(T, u, steer * turnRate * dt);
 
     let cosA = dot(u, D);
-    const vTarget = s.wApp * (0.22 + 3.1 * Math.max(cosA, 0)) * (0.55 + 0.45 * s.power);
-    s.kiteV += (vTarget - s.kiteV) * Math.min(1, dt * 2.5);
+    const vTarget = s.wApp * (0.22 + 3.1 * Math.max(cosA, 0)) * (0.55 + 0.45 * s.power) * (s.assist ? 0.3 + 0.7 * (s.hold ?? 1) : 1);
+    const vFloor = s.assist && (s.hold ?? 1) > 0.5 && s.jumpT <= 0 && s.grounded ? s.wApp * 1.1 : 0;   // Einfach-Modus: zügig ans Ziel, auch über den Zenit
+    s.kiteV += (Math.max(vTarget, vFloor) - s.kiteV) * Math.min(1, dt * 2.5);
     u = norm(add(u, mul(T, s.kiteV / s.L * dt)));
     T = norm(sub(T, mul(u, dot(u, T))));
     // Rand des Windfensters
@@ -298,7 +307,9 @@ export function step(s, inp, dt) {
     acc = add(acc, mul(s.vel, -0.35 * sp / m));
     // Kite-Gleitflug: bei hoher Kiteposition zusätzlicher Auftrieb (Hangtime)
     if (s.kiteU.y > 0.6) acc.y += (s.kiteU.y - 0.55) * 8 * Math.min(1, s.tension / 400);
+    if (s.assist && s.vel.y < -4) acc.y += (-s.vel.y - 4) * 3;   // Einfach-Modus: Kite federt die Landung ab
     s.vel = add(s.vel, mul(acc, dt));
+    if (s.assist && s.vel.y > 7.5) s.vel.y = 7.5;   // Einfach-Modus: Sprunghöhe bleibt beherrschbar
     s.pos = add(s.pos, mul(s.vel, dt));
     s.spin += inp.bx * 6.5 * dt;
     s.flip += inp.by * 4.6 * dt;

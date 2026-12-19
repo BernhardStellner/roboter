@@ -64,9 +64,10 @@ input[type=range]{width:100%;height:44px;accent-color:var(--navy)}
         <svg viewBox="0 0 42 26"><path d="M1 24l11-14 7 7 8-12 14 19z" fill="#dfe8f2" stroke="#7d8da0" stroke-width="1.5"/><path d="M8 7q13-10 26 0" fill="none" stroke="#1f7bd6" stroke-width="4" stroke-linecap="round"/></svg>
         <strong>Hochplateau</strong><span>Snowkiten · Pulverschnee, Wechten, Berge</span></button>
     </div>
-    <div class="row"><label for="wind">Wind</label><input id="wind" type="range" min="12" max="30" step="1" value="18"><output id="windo">18 kn</output></div>
+    <div class="row"><label for="wind">Wind</label><input id="wind" type="range" min="12" max="40" step="1" value="22"><output id="windo">22 kn</output></div>
+    <div class="row"><label for="waves">Wellen</label><input id="waves" type="range" min="0.3" max="2.6" step="0.1" value="1.4"><output id="waveso">Groß</output></div>
     <div class="row"><label for="size">Kitegröße</label><input id="size" type="range" min="7" max="15" step="1" value="12"><output id="sizeo">12 m²</output></div>
-    <div class="row"><label>Steuerung</label><div class="seg" id="ctl"><button data-v="assist" aria-pressed="true">Assist</button><button data-v="pro" aria-pressed="false">Profi (Bar)</button></div></div>
+    <div class="row"><label>Steuerung</label><div class="seg" id="ctl"><button data-v="assist" aria-pressed="true">Einfach (Daumen)</button><button data-v="pro" aria-pressed="false">Profi (Bar)</button></div></div>
     <div class="row"><label>Grafik</label><div class="seg" id="qual"><button data-v="1" aria-pressed="false">Sparsam</button><button data-v="1.5" aria-pressed="true">Normal</button><button data-v="2" aria-pressed="false">Scharf</button></div></div>
     <button id="start">Los geht’s</button>
     <div class="help" id="helptxt"></div>
@@ -111,13 +112,14 @@ input[type=range]{width:100%;height:44px;accent-color:var(--navy)}
 #touch.on{display:block}
 .stick{position:absolute;width:132px;height:132px;margin:-66px 0 0 -66px;border-radius:50%;background:rgba(240,248,255,.28);border:2px solid rgba(255,255,255,.7);pointer-events:none;transition:opacity .2s}
 .stick i{position:absolute;left:50%;top:50%;width:58px;height:58px;margin:-29px 0 0 -29px;border-radius:50%;background:rgba(26,79,138,.75);border:2px solid #fff}
+.stick .win{position:absolute;left:10px;right:10px;top:16px;height:56px;border:2px dashed rgba(255,255,255,.6);border-bottom:0;border-radius:56px 56px 0 0}
 .stick span{position:absolute;left:0;right:0;top:-24px;text-align:center;color:#fff;font-weight:700;font-size:13px;text-shadow:0 1px 3px rgba(0,0,0,.5)}
 .act{position:absolute;border-radius:50%;border:3px solid #fff;color:#fff;font-weight:700;box-shadow:0 3px 12px rgba(0,0,0,.25)}
 #bjump{right:calc(max(18px,env(safe-area-inset-right)) + 150px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 30px);width:92px;height:92px;background:rgba(232,65,44,.88);font-size:17px}
 #brel{left:50%;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 30px);transform:translateX(-50%);border-radius:16px;padding:0 22px;height:58px;background:rgba(26,79,138,.92);display:none;font-size:17px}
 </style>
 <div id="touch">
-  <div class="stick" id="stL" style="left:150px;top:75%"><span>KITE</span><i></i></div>
+  <div class="stick" id="stL" style="left:150px;top:75%"><span>KITE – zeig wohin</span><b class="win"></b><i></i></div>
   <div class="stick" id="stR" style="left:calc(100% - 150px);top:75%"><span>BOARD</span><i></i></div>
   <button class="act" id="bjump">SPRUNG</button>
   <button class="act" id="brel">Kite neu starten</button>
