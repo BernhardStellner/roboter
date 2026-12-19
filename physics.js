@@ -147,6 +147,7 @@ export function kiteWorld(s) {
 // inp: {kx, ky, bx, by, jump, relaunch} Stick-Werte -1..1, y nach oben positiv
 export function step(s, inp, dt) {
   s.t += dt;
+  s.autoMode = !!inp.auto;
   const gust = 1 + 0.11 * Math.sin(s.t * 0.31) + 0.07 * Math.sin(s.t * 1.07 + 1.3) + 0.04 * Math.sin(s.t * 2.9);
   const W = s.windMs * gust;
   const vh = V(s.vel.x, 0, s.vel.z);
@@ -173,6 +174,11 @@ export function step(s, inp, dt) {
     if (s.assist) {
       const sideSign = Math.sign(dot(s.heading, S)) || 1;
       let eps = clamp(36 + inp.ky * 34, 14, 80);
+      if (inp.auto) {   // Automatik: Kitehöhe regelt das Tempo, Spieler lenkt nur das Board
+        const vStar = clamp(s.windMs * 1.05, 7, 13);
+        s.autoEps = (s.autoEps ?? 38) + (clamp(38 + (speed - vStar) * 5, 16, 72) - (s.autoEps ?? 38)) * Math.min(1, dt * 0.8);
+        eps = s.autoEps;
+      }
       let phi = sideSign * 64;
       if (s.jumpT > 0) eps = 88;
       else if (speed < 5 && !s.crashed && s.grounded) { // Kite "sinusen", um Fahrt aufzunehmen
@@ -313,6 +319,10 @@ export function step(s, inp, dt) {
     s.pos = add(s.pos, mul(s.vel, dt));
     s.spin += inp.bx * 6.5 * dt;
     s.flip += inp.by * 4.6 * dt;
+    if (s.autoMode) {   // Automatik: angefangene Drehungen sauber zu Ende bringen
+      if (Math.abs(inp.bx) < 0.1) s.spin += (Math.round(s.spin / Math.PI) * Math.PI - s.spin) * Math.min(1, dt * 5);
+      if (Math.abs(inp.by) < 0.1) s.flip += (Math.round(s.flip / (2 * Math.PI)) * 2 * Math.PI - s.flip) * Math.min(1, dt * 4);
+    }
     s.air.t += dt;
     const hs = surfaceH(s, s.pos.x, s.pos.z).h;
     s.air.maxH = Math.max(s.air.maxH, s.pos.y - hs);
@@ -333,8 +343,8 @@ function land(s, hs) {
   const rots = Math.round(Math.abs(s.spin) / Math.PI) * 180;
   const flips = Math.round(Math.abs(s.flip) / (2 * Math.PI));
   s.pos.y = hs; s.grounded = true;
-  const hardLim = s.assist ? 12 : 10.5;
-  const ok = spinErr < 0.85 && flipErr < 0.8 && impact < hardLim;
+  const hardLim = s.autoMode ? 18 : s.assist ? 12 : 10.5;
+  const ok = (s.autoMode || (spinErr < 0.85 && flipErr < 0.8)) && impact < hardLim;
   const dist = Math.hypot(s.pos.x - a.x0, s.pos.z - a.z0);
   let ev;
   if (ok && a.t < 0.35 && a.maxH < 0.4) { s.vel.y = 0; s.spin = 0; s.flip = 0; s.air = null; return; }

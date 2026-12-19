@@ -12,8 +12,8 @@ const lerpAng = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * 
 const tv = (v) => new THREE.Vector3(v.x, v.y, v.z);
 
 // ------------------------------------------------------------ Einstellungen
-const settings = { spot: 'water', wind: 22, size: 12, ctl: 'assist', q: 1.5, waves: 1.4 };
-try { Object.assign(settings, JSON.parse(localStorage.getItem('kite-settings') || '{}')); } catch (e) {}
+const settings = { spot: 'water', wind: 22, size: 12, ctl: 'auto', q: 1.5, waves: 1.4, tilt: false, v: 2 };
+try { const o = JSON.parse(localStorage.getItem('kite-settings') || '{}'); if ((o.v || 1) < 2) { o.ctl = 'auto'; o.v = 2; } Object.assign(settings, o); } catch (e) {}
 const saveSettings = () => { try { localStorage.setItem('kite-settings', JSON.stringify(settings)); } catch (e) {} };
 
 // ------------------------------------------------------------ Renderer
@@ -543,7 +543,7 @@ const touchEl = $('touch');
 const RAD = 58;
 touchEl.addEventListener('pointerdown', e => {
   if (e.target.closest('button')) return;
-  const st = e.clientX < innerWidth / 2 ? sticks.L : sticks.R;
+  const st = settings.ctl === 'auto' ? sticks.R : e.clientX < innerWidth / 2 ? sticks.L : sticks.R;
   if (st.id !== null) return;
   st.id = e.pointerId; st.cx = e.clientX; st.cy = e.clientY; st.x = st.y = 0;
   st.el.style.left = e.clientX + 'px'; st.el.style.top = e.clientY + 'px';
@@ -579,6 +579,25 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') toggleMenu(true);
 });
 addEventListener('keyup', e => keys.delete(e.code));
+// Neigen wie ein Lenkrad (iPad quer); iOS fragt beim Start einmal um Erlaubnis
+const tilt = { on: false, x: 0 };
+function startTilt() {
+  const listen = () => {
+    if (tilt.listening) return; tilt.listening = true;
+    addEventListener('deviceorientation', e => {
+      if (e.beta == null) return;
+      const ang = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+      const raw = ang === 90 ? e.beta : (ang === -90 || ang === 270) ? -e.beta : e.gamma;
+      const v = clamp(raw / 28, -1, 1);
+      tilt.x = Math.abs(v) < 0.08 ? 0 : v; tilt.on = true;
+    });
+  };
+  try {
+    const DOE = window.DeviceOrientationEvent;
+    if (DOE && typeof DOE.requestPermission === 'function') DOE.requestPermission().then(r => { if (r === 'granted') listen(); }).catch(() => {});
+    else if (DOE) listen();
+  } catch (e) {}
+}
 function readInput() {
   const k = c => keys.has(c) ? 1 : 0;
   const dz = v => Math.abs(v) < 0.08 ? 0 : v;
@@ -586,10 +605,13 @@ function readInput() {
   input.ky = clamp(dz(sticks.L.y) + k('KeyW') - k('KeyS'), -1, 1);
   input.bx = clamp(dz(sticks.R.x) + k('ArrowRight') - k('ArrowLeft'), -1, 1);
   input.by = clamp(dz(sticks.R.y) + k('ArrowUp') - k('ArrowDown'), -1, 1);
+  if (settings.tilt && tilt.on && sticks.R.id === null && !k('ArrowLeft') && !k('ArrowRight')) input.bx = tilt.x;
+  input.auto = settings.ctl === 'auto';
+  if (input.auto) { input.kx = 0; input.ky = 0; }
   input.jump = jumpQueued; input.relaunch = relaunchQueued;
   // Einfach-Modus: Stickposition = Kiteposition im Windfenster (so wie man es auf dem Bildschirm sieht)
   input.kTarget = null;
-  if (sim && sim.assist) {
+  if (sim && sim.assist && !input.auto) {
     const ax = input.kx, ay = input.ky;
     const active = sticks.L.id !== null ? Math.hypot(ax, ay) > 0.12 : (ax !== 0 || ay !== 0);
     if (active) {
@@ -735,7 +757,7 @@ function updateCamera(sim, dt, kitePos) {
 let sim = null, running = false, menuOpen = true;
 const lastEvents = [];
 function newSim() {
-  sim = P.createSim({ mode: settings.spot === 'snow' ? 'snow' : 'water', windKn: settings.wind, area: settings.size, assist: settings.ctl === 'assist', waves: settings.waves });
+  sim = P.createSim({ mode: settings.spot === 'snow' ? 'snow' : 'water', windKn: settings.wind, area: settings.size, assist: settings.ctl !== 'pro', waves: settings.waves });
   const w = sim.waves;
   for (let i = 0; i < WAVES_N; i++) {
     waterUniforms.uW.value[i].set(w[i].dx, w[i].dz, w[i].k, w[i].a);
@@ -905,7 +927,9 @@ function handleEvents() {
 }
 
 // ------------------------------------------------------------ Menü
-const helpText = () => settings.ctl === 'assist'
+const helpText = () => settings.ctl === 'auto'
+  ? '<b>Automatik:</b> Der Kite fliegt ganz von selbst – Höhe, Seite und Zug regelt er so, dass du flott fährst. Du lenkst nur das Board: Daumen irgendwo hinlegen und nach links/rechts schieben' + (settings.tilt ? ' oder das iPad wie ein Lenkrad neigen' : '') + '. Zum Wenden einfach weiter drehen, der Kite wechselt mit. <b>SPRUNG</b> drücken zum Springen; in der Luft Daumen links/rechts = Drehung, hoch/runter = Backroll.<br>Tastatur: Pfeile lenken · Leertaste Sprung · C Kamera.'
+  : settings.ctl === 'assist'
   ? '<b>Einfach:</b> Mit dem linken Daumen zeigst du, wo der Kite stehen soll – so wie du ihn am Bildschirm siehst: oben = Zenit (wenig Zug), seitlich tief = viel Zug. Loslassen: der Kite fliegt automatisch richtig. Rechter Stick = Board lenken. <b>SPRUNG</b> schickt den Kite hoch und poppt ab; in der Luft rechter Stick = Drehung/Backroll.<br>Tastatur: WASD Kite · Pfeile Board · Leertaste Sprung · C Kamera.'
   : '<b>Profi:</b> Linker Stick links/rechts = Bar ziehen (Kite lenken), hoch = depowern, runter = Bar ran. Rechter Stick: links/rechts = Board drehen, runter = Kante. Springen: Kante setzen, Kite Richtung Zenit lenken, SPRUNG für den Pop, danach Kite zurücklenken.<br>Tastatur: A/D lenken · W/S Power · Pfeile Board · Leertaste Pop.';
 function syncMenu() {
@@ -916,6 +940,7 @@ function syncMenu() {
   $('waves').value = settings.waves;
   $('waveso').textContent = settings.waves < 0.6 ? 'Flach' : settings.waves < 1.1 ? 'Mittel' : settings.waves < 1.8 ? 'Groß' : 'Riesig';
   for (const b of $('ctl').children) b.setAttribute('aria-pressed', b.dataset.v === settings.ctl);
+  for (const b of $('tiltseg').children) b.setAttribute('aria-pressed', (b.dataset.v === '1') === !!settings.tilt);
   for (const b of $('qual').children) b.setAttribute('aria-pressed', +b.dataset.v === settings.q);
   $('helptxt').innerHTML = helpText();
 }
@@ -926,9 +951,10 @@ $('wind').oninput = e => { settings.wind = +e.target.value; syncMenu(); saveSett
 $('size').oninput = e => { settings.size = +e.target.value; syncMenu(); saveSettings(); };
 $('waves').oninput = e => { settings.waves = +e.target.value; syncMenu(); saveSettings(); };
 $('waves').onchange = () => previewSpot();
+$('tiltseg').onclick = e => { const b = e.target.closest('button'); if (b) { settings.tilt = b.dataset.v === '1'; syncMenu(); saveSettings(); } };
 $('ctl').onclick = e => { const b = e.target.closest('button'); if (b) { settings.ctl = b.dataset.v; syncMenu(); saveSettings(); } };
 $('qual').onclick = e => { const b = e.target.closest('button'); if (b) { settings.q = +b.dataset.v; syncMenu(); saveSettings(); resize(); } };
-$('start').onclick = () => { initAudio(); newSim(); toggleMenu(false); running = true; toast(sim.mode === 'snow' ? 'Hochplateau · los!' : 'Lagune · los!'); };
+$('start').onclick = () => { initAudio(); if (settings.tilt) startTilt(); newSim(); toggleMenu(false); running = true; toast(sim.mode === 'snow' ? 'Hochplateau · los!' : 'Lagune · los!'); };
 $('bmenu').onclick = () => toggleMenu(true);
 $('bfs').onclick = () => {
   const d = document, el = d.documentElement;
@@ -942,6 +968,9 @@ function toggleMenu(open) {
   $('menu').classList.toggle('hide', !open);
   $('hud').classList.toggle('on', !open);
   $('touch').classList.toggle('on', !open);
+  $('touch').classList.toggle('one', settings.ctl === 'auto');
+  if (!open) { const r = $('stR').style; if (settings.ctl === 'auto') { r.left = '50%'; r.top = '78%'; } else { r.left = 'calc(100% - 150px)'; r.top = '75%'; } }
+  $('stR').querySelector('span').textContent = settings.ctl === 'auto' ? (settings.tilt ? 'LENKEN (oder neigen)' : 'LENKEN') : 'BOARD';
   if (open && AC) { windGain.gain.value = 0; hissGain.gain.value = 0; }
   $('start').textContent = open && running ? 'Neu starten' : 'Los geht’s';
 }
