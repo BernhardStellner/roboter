@@ -270,6 +270,72 @@ const mSol=de=>{const m=new T.MeshStandardMaterial({map:TX[(de?'de':'ru')+'_d'],
  s.vertexShader='varying vec3 vR;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=position;');s.fragmentShader='varying vec3 vR;uniform float uB,uS;uniform sampler2D tN;float bl;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
  {float n=texture2D(tN,vR.xy*1.7+uS).r,k=texture2D(tN,vR.zy*7.+vR.xy*5.+uS).g;float d=length((vR-vec3(sin(uS)*.09,1.22-uB*.12,0.))*vec3(1.3,.8,.7));bl=smoothstep(.04,-.05,d-uB*.36+(n-.5)*.34+(k-.5)*.16)*step(.01,uB);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.25+vec3(.05,.004,.003)*(.5+k),bl*.85);}`).replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(roughness,.6,bl);')};m.customProgramCacheKey=()=>'sol';return m};
 const mRif=new T.MeshStandardMaterial({map:TX.gun_d,normalMap:TX.gun_n,roughnessMap:TX.gun_a,metalnessMap:TX.gun_a,metalness:.85,roughness:.9});
+// Split only this casualty's index buffer. Shared uniforms and other men stay intact.
+const tornMat=new T.MeshStandardMaterial({color:0x501619,roughness:.71,flatShading:true});
+function tornEdge(radius){
+ const geo=new T.IcosahedronGeometry(radius,1),p=geo.attributes.position;
+ for(let i=0;i<p.count;i++){
+  const v=V().fromBufferAttribute(p,i);
+  v.multiplyScalar(1+.15*Math.sin(v.x*163+v.z*111+v.y*91));
+  p.setXYZ(i,v.x,v.y*.72,v.z);
+ }
+ geo.computeVertexNormals();
+ return new T.Mesh(geo,tornMat);
+}
+function separate(m,leg,side,dir){
+ const key=(leg?'ll.':'la.')+side, bone=m.B[key], id=BO.indexOf(key);
+ const src=m.m.geometry,{skinIndex:j,skinWeight:w}=src.attributes;
+ const weights=new Float32Array(j.count);
+ for(let i=0;i<j.count;i++)for(let k=0;k<4;k++){
+  const b=j.array[i*4+k];
+  if(b===id||b===id+1)weights[i]+=w.array[i*4+k]/255;
+ }
+ const keep=[],loose=[],idx=src.index.array;
+ for(let i=0;i<idx.length;i+=3){
+  const a=idx[i],b=idx[i+1],c=idx[i+2];
+  (weights[a]+weights[b]+weights[c]>1.5?loose:keep).push(a,b,c);
+ }
+ if(!loose.length)return;
+ const body=new T.BufferGeometry();
+ for(const [name,attr] of Object.entries(src.attributes))body.setAttribute(name,attr);
+ body.setIndex(keep);m.m.geometry=body;m.mat.side=T.DoubleSide;
+ const geo=new T.BufferGeometry(),pts=[],uv=[],norm=[],ids=[],remap=new Map();
+ const offset=leg?.24:.155,rad=leg?.093:.078;
+ for(const i of loose){
+  if(!remap.has(i)){
+   remap.set(i,remap.size);
+   const v=V().fromBufferAttribute(src.attributes.position,i).applyMatrix4(INV[id]);
+   pts.push(v.x,v.y+offset,v.z);
+   uv.push(src.attributes.uv.getX(i),src.attributes.uv.getY(i));
+   norm.push(...V().fromBufferAttribute(src.attributes.normal,i).transformDirection(INV[id]).toArray());
+  }
+  ids.push(remap.get(i));
+ }
+ for(const [name,a,size] of [['position',pts,3],['normal',norm,3],['uv',uv,2]])geo.setAttribute(name,new T.Float32BufferAttribute(a,size));
+ geo.setIndex(ids);
+ const obj=new T.Mesh(geo,new T.MeshStandardMaterial({map:m.mat.map,color:m.mat.color,side:T.DoubleSide,roughness:.94}));
+ obj.castShadow=obj.receiveShadow=true;obj.scale.setScalar(m.s);
+ const edge=tornEdge(rad);edge.position.y=offset;obj.add(edge);bone.add(tornEdge(rad));
+ bone.getWorldQuaternion(obj.quaternion);
+ bone.localToWorld(obj.position.set(0,-offset,0));sc.add(obj);
+ const v=dir.clone().multiplyScalar(R(1.4,3.3));v.x+=(side==='L'?-1:1)*R(.9,2);v.y=R(2,4);
+ const axis=V(R(-1,1),.3,R(-1,1)).normalize(),spin=R(6,12),rot=new T.Quaternion();
+ const rest=new T.Quaternion().setFromEuler(new T.Euler(0,R(6.28),Math.PI/2,'YXZ'));
+ let settling=false;
+ (m.parts??=[]).push(dt=>{
+  const p=obj.position;
+  if(!settling){
+   v.y-=9.8*dt;p.addScaledVector(v,dt);
+   obj.quaternion.premultiply(rot.setFromAxisAngle(axis,spin*dt));
+   if(v.y<0&&p.y<=H(p.x,p.z)+rad){settling=true;stain(p.x,p.z,.48)}
+  }
+  if(settling){
+   obj.quaternion.slerp(rest,1-Math.exp(-16*dt));p.y=H(p.x,p.z)+rad*m.s;
+   if(obj.quaternion.angleTo(rest)<.005)return true;
+  }
+  return false;
+ });
+}
 class Sol{constructor(de,x,z,name){this.de=de;this.name=name;this.g=new T.Group();this.t=new T.Group();const b=()=>new T.Bone();this.B={};for(const n of BO)this.B[n]=b();const B=this.B;
   this.g.add(this.t,B.pelvis,B['ul.L'],B['ll.L'],B['fo.L'],B['ul.R'],B['ll.R'],B['fo.R']);this.t.add(B.chest,B.head,B['ua.L'],B['la.L'],B['ha.L'],B['ua.R'],B['la.R'],B['ha.R']);
   B.chest.position.copy(jv('chest')).sub(jv('pelvis'));this.h=B.head;this.h.position.copy(jv('head')).sub(jv('pelvis'));this.a=[B['ua.L'],B['la.L'],B['ua.R'],B['la.R']];this.l=[B['ul.L'],B['ll.L'],B['ul.R'],B['ll.R']];
@@ -280,13 +346,15 @@ class Sol{constructor(de,x,z,name){this.de=de;this.name=name;this.g=new T.Group(
   for(const s of['L','R']){const la=B['la.'+s],ha=B['ha.'+s];ha.position.copy(v1.set(0,-L_la,0).applyQuaternion(la.quaternion)).add(la.position);ha.quaternion.copy(la.quaternion);
    const ll=B['ll.'+s],fo=B['fo.'+s];fo.position.copy(v1.set(0,-L_ll,0).applyQuaternion(ll.quaternion)).add(ll.position);fo.quaternion.copy(ll.quaternion).multiply(Q.copy(REST['ll.'+s]).invert());if(flat)fo.quaternion.slerp(Q.identity(),flat)}}
  pose(dt){const g=this.g,t=this.t,r=this.r;let hy,lean,f1=[-.11,0,0],f2=[.11,0,0],hx=0;const tm=now;
-  if(this.dead){this.dead+=dt;const k=ss(0,.55,this.dead),d=this.dir;if(this.air){this.vel.y-=9.8*dt;this.p.addScaledVector(this.vel,dt);const h=H(this.p.x,this.p.z)+.1;if(this.p.y<=h&&this.vel.y<0){this.p.y=h;this.air=0;dust(this.p.x,h,this.p.z,0,.5,0,2)}}
+  if(this.dead){
+   if(this.parts)for(let i=this.parts.length-1;i>=0;i--)if(this.parts[i](dt))this.parts.splice(i,1);
+   this.dead+=dt;const k=ss(0,.55,this.dead),d=this.dir;if(this.air){this.vel.y-=9.8*dt;this.p.addScaledVector(this.vel,dt);const h=H(this.p.x,this.p.z)+.1;if(this.p.y<=h&&this.vel.y<0){this.p.y=h;this.air=0;dust(this.p.x,h,this.p.z,0,.5,0,2)}}
    else this.p.y=mix(this.p.y,H(this.p.x,this.p.z)+.13,1-Math.exp(-dt*6));
    g.position.copy(this.p);g.rotation.set(0,this.yaw,0);EU.set(d*k*1.5,this.tw*k,0);g.quaternion.multiply(Q.setFromEuler(EU));const o=this.fl,fk=this.air?Math.sin(this.dead*14)*.18:0;
    t.position.set(0,mix(.86,HIPY,k),0);t.rotation.set(-.15*k*d,this.tw*.4,o[4]*.3);this.h.rotation.set(o[5]*.5*k,o[4]*k,0);
    ik(this.a[0],this.a[1],SL,V(-.3-o[0]*.25,.42+o[1]*.4+fk,-.12*o[2]),L_ua,L_la,V(-1,-.4,.2));ik(this.a[2],this.a[3],SR,V(.28+o[2]*.25,.3-o[3]*.45-fk,-.14*o[0]),L_ua,L_la,V(1,-.4,.2));
    ik(this.l[0],this.l[1],V(-.11,HIPY-.01,0),V(-.16-o[1]*.12,.08+Math.abs(o[3])*.22+fk,-.1),L_ul,L_ll,V(-.5,0,-1));ik(this.l[2],this.l[3],V(.11,HIPY-.01,0),V(.15+o[2]*.14,.08+Math.abs(o[0])*.12-fk,0),L_ul,L_ll,V(.5,0,-1));
-   r.position.set(.46,.25,.09*d);r.rotation.set(1.5,.0,.5*o[1]);this.fin2(0,0);this.mat.uB.value=cl((this.dead-.4)*.1,0,.6);if(!this.air&&!this.stn&&this.dead>1.2){this.stn=1;this.sk=0}if(this.stn&&this.sk<1){this.sk+=dt*.06;stain(this.p.x,this.p.z,this.sk)}return}
+   r.position.set(.46,.25,.09*d);r.rotation.set(1.5,.0,.5*o[1]);this.fin2(0,0);this.mat.uB.value=this.parts?cl(.52+this.dead*.15,0,1):cl((this.dead-.4)*.1,0,.6);if(!this.air&&!this.stn&&this.dead>1.2){this.stn=1;this.sk=0}if(this.stn&&this.sk<1){this.sk+=dt*.06;stain(this.p.x,this.p.z,this.sk)}return}
   if(this.st=='sit'){const b=Math.sin(tm*(this.fin?0:3.4))*.012,w=this.fin?cl((tm-this.fin)*.6):0;this.p.y=H(this.p.x,this.p.z);g.position.copy(this.p);g.rotation.set(0,this.yaw,0);t.position.set(0,.2,0);t.rotation.set(.42+b,0,.08);this.h.rotation.set(mix(-.3+Math.sin(tm*.9)*.08,-.75,w),mix(Math.sin(tm*.5)*.15-.25,.3,w),w*.25);
    ik(this.a[0],this.a[1],SL,V(mix(-.05,-.32,w),mix(.1,-.02,w),mix(-.22,-.12,w)),L_ua,L_la,V(-1,-.3,.1));ik(this.a[2],this.a[3],SR,V(mix(.1,.36,w),mix(.16,-.04,w),mix(-.24,-.1,w)),L_ua,L_la,V(1,-.3,.1));
    ik(this.l[0],this.l[1],V(-.11,.2,0),V(-.2,.09,-.84),L_ul,L_ll,V(-.4,1,0));ik(this.l[2],this.l[3],V(.11,.2,0),V(.16,.09,-.56),L_ul,L_ll,V(.2,1,0));r.position.set(.55,-.1,-.2);r.rotation.set(0,.6,1.4);this.fin2(0,.35);this.mat.uB.value=Math.min(.5,this.mat.uB.value+dt*.018);return}
@@ -300,6 +368,11 @@ class Sol{constructor(de,x,z,name){this.de=de;this.name=name;this.g=new T.Group(
  muz(){return this.r.localToWorld(V(0,.05,-.87))}
  fire(){this.shoot=1;const m=this.muz();muzzle(m,.45);snd.shot(m);const to=this.de?V(R(-6,6),R(.4,1.6),-45):V(cam.position.x+R(-3,3),cam.position.y+R(-.6,1.2),cam.position.z);if(R()<.4)tracer(m,to)}
  kill(from,pw=0){if(this.dead)return;this.dead=.001;this.fl=[0,0,0,0,0,0].map(()=>R(-1,1));this.tw=R(-.7,.7);const d=from?this.p.clone().sub(from):V(R(-1,1),0,this.de?1:-1);d.y=0;d.normalize();this.dir=(d.z>0)==(this.de)?1:-1;if(pw){this.air=1;this.vel.copy(d).multiplyScalar(pw*R(.7,1.1));this.vel.y=pw*R(.8,1.2);this.p.y+=.15}
+  if(this.de&&pw>=5){
+   const side=d.x>0?'L':'R',leg=R()<.5;
+   separate(this,leg,side,d);
+   if(pw>=6||R()<.35)separate(this,!leg,side==='L'?'R':'L',d);
+  }
   if(this.de){roll();if(R()<.75)snd.cry(this.p)}}
 }
 const muzzle=(m,s)=>{sp(m.x,m.y,m.z,0,0,0,.06,s*.5,s,[9,5.5,2.4],1,{ad:1,t:1,fi:.01});sp(m.x,m.y,m.z,R(-.3,.3),.5,-.6,.9,.1,s*1.7,[.45,.44,.42],.3)};
@@ -491,6 +564,8 @@ for(const n of['pointerup','pointercancel'])addEventListener(n,e=>{if(e.pointerT
 addEventListener('contextmenu',e=>e.preventDefault());for(const n of['touchmove','gesturestart'])document.addEventListener(n,e=>e.preventDefault(),{passive:false});
 addEventListener('keydown',e=>{keys[e.code]=1;if(state!=1)return;if(e.code=='Space'){e.preventDefault();shoot()}if(e.code=='KeyG')nade();if(e.code=='KeyR'&&pl.mag<5&&pl.rl<=0){pl.mag=0;shoot()}});addEventListener('keyup',e=>keys[e.code]=0);
 function begin(){if(state)return;snd.init();state=1;clock=0;ev=SCRIPT();pl.yaw=0;pl.pitch=-.02;$('start').style.opacity=0;$('start').style.pointerEvents='none';$('hud').style.opacity=1;roll();ui()}
+const warning=document.querySelector('#start .k');
+if(warning)warning.innerHTML=warning.innerHTML.replace('mit lautem Beschuss und Lichtblitzen','mit abgetrennten Gliedmaßen, lautem Beschuss und Lichtblitzen');
 $('go').onclick=begin;
 
 reset();let last=0,ac=0,an=0,on=true;
