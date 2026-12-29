@@ -11,3 +11,5 @@ Antikriegs-Szene in der Ego-Perspektive für das iPad (Three.js, ohne Build-Schr
 - Texturen und Gewehr: Poly Haven
 - Körpermodell: MakeHuman
 - Aufnahmen: OpenGameArt und Kenney über das Paket game-sound-effects
+- Requisiten und weitere Texturen: Poly Haven
+- Stimmen: Thorsten-Voice (synthetisch, mit Piper erzeugt)
