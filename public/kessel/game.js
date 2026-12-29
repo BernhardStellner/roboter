@@ -9,8 +9,8 @@ ren.shadowMap.enabled=true;ren.shadowMap.type=T.PCFSoftShadowMap;ren.info.autoRe
 const sc=new T.Scene(),FOG=new T.Color(.30,.285,.27);
 sc.fog=new T.FogExp2(FOG,.0165);
 const cam=new T.PerspectiveCamera(68,1,.05,360);cam.rotation.order='YXZ';sc.add(cam);
-sc.add(new T.HemisphereLight(0x9aa6b8,0x4a3c30,.72));
-const sun=new T.DirectionalLight(0xffd9ae,3.4);sun.position.set(-34,34,-52);sun.target.position.set(0,0,-18);
+sc.add(new T.HemisphereLight(0xabbdce,0x898581,.83));
+const sun=new T.DirectionalLight(0xffdfbc,3.15);sun.position.set(-34,34,-52);sun.target.position.set(0,0,-18);
 sun.castShadow=true;sun.shadow.mapSize.set(3072,3072);sun.shadow.radius=2.2;
 Object.assign(sun.shadow.camera,{left:-34,right:34,top:40,bottom:-36,near:1,far:150});sun.shadow.bias=-.0006;sun.shadow.normalBias=.06;
 sc.add(sun,sun.target);
@@ -67,7 +67,15 @@ mG.onBeforeCompile=s=>{Object.assign(s.uniforms,{tM:{value:TX.mud_d},tMn:{value:
  .replace('#include <map_fragment>',`vec3 n=texture2D(tN,vW*.11).rgb,nn=texture2D(tN,vW*.83).rgb;vec2 u=vW*.42,ud=vW*.3+.4;
  vec3 m=texture2D(tM,u).rgb;float side=smoothstep(4.6,8.,abs(vW.x)+(n.g-.5)*5.);m=mix(m*vec3(.82,.76,.7),texture2D(tD,ud).rgb*.62,side);float hgt=dot(m,vec3(.6));
  float s=smoothstep(.44,.56,vG.x+(n.r-.5)*1.15+(nn.g-.5)*.45-hgt*.5+.08);gw=smoothstep(.5,.2,vG.x+(n.r-.5)*1.1)*(1.-side)*smoothstep(.56,.42,nn.r+(n.b-.5)*.3);
- vec3 c=mix(m,texture2D(tS,vW*.35).rgb*1.12,s);c=mix(c,vec3(.6,.57,.52)*c,smoothstep(.55,.3,nn.b)*.45*s);
+ // Interrupted tread marks, frozen ruts and dirty snow berms.
+ float lane=abs(abs(vW.x+sin(vW.y*.19)*.36-.9)-1.21);
+ float rut=(1.-smoothstep(.18,.31,lane+nn.r*.065))*smoothstep(1.,4.,-vW.y);
+ float lug=smoothstep(.31,.43,abs(fract(vW.y*5.8+lane*.83)-.5))*(1.-smoothstep(.06,.19,fwidth(vW.y)));
+ float wear=rut*(.54+.38*lug)*smoothstep(.16,.66,n.g+nn.r*.32);
+ s*=1.-wear;gw=max(gw,.35*wear);
+ vec3 c=mix(m,texture2D(tS,vW*.35).rgb*1.03,s);
+ c*=1.-.32*wear;
+ c*=.77+.23*smoothstep(.02,.42,abs(vW.y-.09));c=mix(c,vec3(.6,.57,.52)*c,smoothstep(.55,.3,nn.b)*.45*s);
  float b=smoothstep(.25,.8,vG.y+(nn.r-.5)*.7);c=mix(c,m*vec3(.24,.22,.2),b*.92);
  float d=smoothstep(.36,.62,vG.z+(nn.g-.5)*.8+(n.b-.5)*.25);c=mix(c,vec3(.15,.012,.008)*(.45+.8*nn.r),d*.86);gw=max(gw*.8,d*.75);
  gn=mix(mix(texture2D(tMn,u).xy,texture2D(tDn,ud).xy,side),texture2D(tSn,vW*.35).xy,s*.9)*2.-1.;diffuseColor.rgb=c*(1.-gw*.55);`)
@@ -96,7 +104,7 @@ for(let L=0;L<3;L++){const s=new T.Shape(),w=170,z=-112-L*22;s.moveTo(-w,-5);let
 
 /* ---------- Häuser aus Bruchstücken ---------- */
 const C=.7,JIT=`attribute vec3 aO;varying vec2 vW;varying float vU;varying vec3 vO;vec3 h3(vec3 p){p=floor(p*20.+.5);return fract(sin(vec3(dot(p,vec3(12.7,31.1,7.4)),dot(p,vec3(26.9,18.3,24.6)),dot(p,vec3(11.5,27.2,12.4))))*4375.5453)-.5;}\n`;
-const JB=`vec3 q=aO+position;vec3 transformed=position+h3(q)*vec3(.24,.24,.24);vO=q;`;
+const JB=`vec3 q=aO+position;vec3 transformed=position+h3(q)*vec3(.155,.155,.155);vO=q;`;
 function mWall(t){const m=new T.MeshStandardMaterial({roughness:.93});m.onBeforeCompile=s=>{Object.assign(s.uniforms,{tB:{value:TX.w1_d},tBn:{value:TX.w1_n},tP:{value:TX.w3_d},tPn:{value:TX.w3_n},tN:{value:tN},tint:{value:new T.Color(...t)}});
  s.vertexShader=JIT+'varying vec3 vA;\n'+s.vertexShader.replace('#include <begin_vertex>',JB+'vA=normal;vec3 an=abs(normal);vW=an.x>.5?q.zy:an.y>.5?q.xz:q.xy;vU=normalize((instanceMatrix*vec4(normal,0.)).xyz).y;');
  s.fragmentShader='varying vec2 vW;varying float vU;varying vec3 vO,vA;uniform sampler2D tB,tBn,tP,tPn,tN;uniform vec3 tint;float wm;\n'+s.fragmentShader
@@ -104,7 +112,11 @@ function mWall(t){const m=new T.MeshStandardMaterial({roughness:.93});m.onBefore
  wm=smoothstep(.45,.5,n.r+(d.g-.5)*.42+(dot(b,vec3(.33))-.3)*-.12);vec3 c=mix(b*vec3(.72,.66,.62),p*tint*1.05,wm);c*=1.-.55*smoothstep(.05,.0,abs(wm-.5)-.4)*(1.-abs(wm-.5));
  float so=smoothstep(.36,.62,texture2D(tN,vec2(vW.x*.09,vW.y*.028)).g);c*=mix(.3,1.,so);c*=mix(1.,.55,smoothstep(.45,.62,texture2D(tN,vec2(vW.x*.6,vW.y*.05)).b)*.7);
  float hl=smoothstep(.7,.74,texture2D(tN,vW*.83+n.rg*.6).g+(d.b-.5)*.1);c*=1.-hl*.6;
- float fl=mod(vW.y+.4,3.5);c*=1.-.35*smoothstep(.1,.0,abs(fl-.3))*wm;c*=mix(.6,1.,smoothstep(-.2,2.2,vW.y));if(abs(vA.y)>.5)c*=.62;diffuseColor.rgb=c;
+ float fl=mod(vW.y+.4,3.5);
+ float ledge=1.-smoothstep(.025,.11,abs(fl-.59));
+ float wash=smoothstep(.36,.77,texture2D(tN,vec2(vW.x*.96,vW.y*.063)).g);
+ c*=1.-.27*ledge-.29*wash*(1.-smoothstep(.04,1.54,fl));
+ c*=1.-.35*smoothstep(.1,.0,abs(fl-.3))*wm;c*=mix(.6,1.,smoothstep(-.2,2.2,vW.y));if(abs(vA.y)>.5)c*=.62;diffuseColor.rgb=c;
  float sn=smoothstep(.6,.9,vU)*smoothstep(.35,.55,texture2D(tN,vO.xz*.25).r+.12);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.6,.63,.67),sn);}`)
  .replace('#include <normal_fragment_maps>','{vec2 g=mix(texture2D(tBn,vW*.38).xy,texture2D(tPn,vW*.27).xy,wm)*2.-1.;vec3 a=abs(vA);vec3 w=a.x>.5?vec3(0.,g.y,g.x):a.y>.5?vec3(g.x,0.,g.y):vec3(g.x,g.y,0.);normal=normalize(normal+(viewMatrix*vec4(w,0.)).xyz*1.1);}')};return m}
 function mTri(t,sc=1,o={},sn=0){const m=new T.MeshStandardMaterial({roughness:.92,...o});m.onBeforeCompile=s=>{Object.assign(s.uniforms,{tD:{value:TX[t+'_d']},tDn:{value:TX[t+'_n']},tN:{value:tN}});
@@ -125,7 +137,7 @@ function mRock(o,sc=.9,sn=.35){const m=new T.MeshStandardMaterial({roughness:.95
  vec3 w3=tw(vLn);diffuseColor.rgb*=mix(t3(tD,vL,w3)*1.0,t3(tB,vL,w3)*.85,vS);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.6,.63,.67),smoothstep(.55,.9,vU)*${sn.toFixed(2)});`)
  .replace('#include <normal_fragment_maps>','vec3 q3=mix(n3(tDn,vL,vLn,w3),n3(tBn,vL,vLn,w3),vS);normal=normalize(normal+(viewMatrix*vec4(q3,0.)).xyz*.9);')};return m}
 const mDepth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking});mDepth.onBeforeCompile=s=>{s.vertexShader=JIT+s.vertexShader.replace('#include <begin_vertex>',JB)};
-const B=[],dyn=[],M4=new T.Matrix4(),Q=new T.Quaternion(),ONE=V(1,1,1),fg=(()=>{const a=[];const bx=(w,h,x,y)=>{const g=new T.BoxGeometry(w,h,.07);g.translate(x,y,0);a.push(g)};bx(1.4,.07,0,.66);bx(.07,1.4,0,0);bx(.6,.06,-.35,.2);bx(.07,1.4,-.66,0);bx(.07,1.4,.66,0);return merge(a)})(),mChar=new T.MeshStandardMaterial({color:0x17120e,roughness:1});
+const B=[],dyn=[],M4=new T.Matrix4(),Q=new T.Quaternion(),ONE=V(1,1,1),fg=(()=>{const a=[];const bx=(w,h,x,y)=>{const g=new T.BoxGeometry(w,h,.07);g.translate(x,y,0);a.push(g)};bx(1.4,.07,0,.66);bx(.07,1.4,0,0);bx(.6,.06,-.35,.2);bx(.07,1.4,-.66,0);bx(.07,1.4,.66,0);bx(1.68,.125,0,-.725);bx(.32,.046,.16,.2);return merge(a)})(),mChar=new T.MeshStandardMaterial({color:0x514236,roughness:1});
 function merge(gs,cols){const p=[],n=[],c=[];gs.forEach((g,i)=>{g=g.index?g.toNonIndexed():g;p.push(...g.attributes.position.array);n.push(...g.attributes.normal.array);if(cols){const k=cols[i];for(let q=0;q<g.attributes.position.count;q++)c.push(k.r,k.g,k.b)}});
  const o=new T.BufferGeometry();o.setAttribute('position',new T.Float32BufferAttribute(p,3));o.setAttribute('normal',new T.Float32BufferAttribute(n,3));if(cols)o.setAttribute('color',new T.Float32BufferAttribute(c,3));return o}
 function house(x,z,nx,ny,nz,tint,sd,hole=.5){ /* x,z = kleinste Ecke */
@@ -134,14 +146,17 @@ function house(x,z,nx,ny,nz,tint,sd,hole=.5){ /* x,z = kleinste Ecke */
  for(let i=0;i<nx;i++)for(let k=0;k<nz;k++){const ex=i==0||i==nx-1,ez=k==0||k==nz-1,tp=top(i,k);
   for(let j=0;j<ny;j++){if(j>tp)break;const f=j%5,along=ex?k:i;let on=false;
    if(ex||ez){const win=along%5;on=!((win==2||win==3)&&(f==2||f==3)&&along<(ex?nz:nx)-1);if(j<4&&win>1&&win<4&&along>5&&along<9&&j>0)on=false;
-     if(on&&vn(along*.35+sd*7,j*.35,999,sd+5)>.83)on=false;if(!on&&win==2&&f==2&&hsh(along,j,sd)>.4)fr.push([i,j,k,ex])}
+     if(on&&vn(along*.35+sd*7,j*.35,999,sd+5)>.83)on=false;if(!on&&win==2&&f==2&&hsh(along,j,sd)>.22&&j+1<tp)fr.push([i,j,k,ex])}
    else if(f==0&&j>0)on=vn(i*.3+sd,k*.3+j,999,sd+9)>.47;
    if(on){map.set(key(i,j,k),cells.length);cells.push({i,j,k,o:V(x+(i+.5)*C,(j+.5)*C-.4,z+(k+.5)*C),d:0})}}}
  const g=new T.BoxGeometry(C,C,C),me=new T.InstancedMesh(g,mWall(tint),cells.length),aO=new Float32Array(cells.length*3);
  cells.forEach((c,i)=>{me.setMatrixAt(i,M4.makeTranslation(c.o));c.o.toArray(aO,i*3)});g.setAttribute('aO',new T.InstancedBufferAttribute(aO,3));
  me.castShadow=me.receiveShadow=true;me.customDepthMaterial=mDepth;me.frustumCulled=false;sc.add(me);
  const fm=new T.InstancedMesh(fg,mChar,Math.max(1,fr.length));fr.forEach((f,i)=>{const e=f[3];Q.setFromAxisAngle(V(0,1,0),e?Math.PI/2:0);const p=V(x+(f[0]+.5+(e?0:.5))*C,(f[1]+1)*C-.4,z+(f[2]+.5+(e?.5:0))*C);fm.setMatrixAt(i,M4.compose(p,Q,ONE));f.b=map.get(key(f[0],f[1]-1,f[2]));f.id=i});fm.castShadow=true;fm.frustumCulled=false;sc.add(fm);
- const b={x,z,nx,ny,nz,map,cells,key,me,fr,fm,c:V(x+nx*C/2,ny*C/2,z+nz*C/2),r:Math.hypot(nx,ny,nz)*C/2};B.push(b);support(b,true);return b}
+ const b={x,z,nx,ny,nz,map,cells,key,me,fr,fm,c:V(x+nx*C/2,ny*C/2,z+nz*C/2),r:Math.hypot(nx,ny,nz)*C/2};B.push(b);support(b,true);
+ fm.count=fr.length;
+ for(const f of fr)if(f.b===undefined||cells[f.b].d)fm.setMatrixAt(f.id,M4.makeScale(0,0,0));
+ return b}
 function loose(b,i,v,delay){const c=b.cells[i];if(c.d)return;c.d=1;b.map.delete(b.key(c.i,c.j,c.k));for(const f of b.fr)if(f.b===i){b.fm.setMatrixAt(f.id,M4.makeScale(0,0,0));b.fm.instanceMatrix.needsUpdate=true}
  b.me.setMatrixAt(i,M4.makeScale(0,0,0));b.me.instanceMatrix.needsUpdate=true;const big=R()<.8;for(let k=0;k<(big?1:2);k++){const q=(R()*5)|0,F=FR[q],id=F.n++%FRN;F.m.count=Math.min(FRN,F.n);const o=F.o[id];if(o)o.dead=1;const d={F,id,p:c.o.clone().add(V(R(-.15,.15),R(-.15,.15),R(-.15,.15))),v:k?v.clone().multiplyScalar(R(.7,1.2)):v,q:new T.Quaternion().setFromEuler(new T.Euler(R(6),R(6),R(6))),w:V(R(-3,3),R(-2,2),R(-3,3)),t:delay,s:1,sc:V(1,1,1).multiplyScalar(big?R(.75,1.25):R(.4,.7))};F.o[id]=d;F.m.setMatrixAt(id,M4.compose(d.p,d.q,d.sc));F.m.instanceMatrix.needsUpdate=true;dyn.push(d)}}
 const FRN=430,FR=[0,1,2,3,4].map(q=>{const m=new T.InstancedMesh(ME['ck'+q],mRock({},.8,.0),FRN);m.count=0;m.castShadow=m.receiveShadow=true;m.frustumCulled=false;sc.add(m);return{m,n:0,o:[]}});
@@ -168,16 +183,110 @@ function grime(o,sc_=1.6,k=.9){const m=new T.MeshStandardMaterial(o);m.onBeforeC
  s.fragmentShader='varying vec3 vL,vLn;uniform sampler2D tN;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
  {vec2 u=(vLn.x>.6?vL.zy:vLn.y>.6?vL.xz:vL.xy)*${sc_.toFixed(2)};vec3 a=texture2D(tN,u).rgb,b=texture2D(tN,u*4.7).rgb;diffuseColor.rgb*=mix(1.,.35+a.r*.85+(b.g-.5)*.9,${k.toFixed(2)});}`)};return m}
 const rg=ME.ck1,RUBN=1900,rub=new T.InstancedMesh(ME.ck4,mRock({},1.1,.6),RUBN);for(let i=0;i<RUBN;i++){const near=i<760;let x,z;if(near){x=R(-10,10);z=R()<.72?R(-1.1,.75):R(1,9)}else if(i<1550){x=(R()<.5?-1:1)*(6+R(5)*R(.4,1));z=R(-85,14)}else{x=R(-8,8);z=R(-80,-2)}
- const s=near?(z>.8?R(.05,.16):R(.08,.36)):R(.12,.6)*(R()<.08?1.8:1);tC1.setScalar(R(.75,1.15));put(rub,i,x,H(x,z)+s*.1,z,V(s,s*R(.6,1),s*R(.7,1.3)),tC1)}
+ const s=near?(z>.8?R(.05,.16):R(.065,.246)):R(.085,.43)*(R()<.08?1.8:1);tC1.setScalar(R(.75,1.15));put(rub,i,x,H(x,z)+s*.1,z,V(s,s*R(.6,1),s*R(.7,1.3)),tC1)}
 rub.castShadow=rub.receiveShadow=true;rub.frustumCulled=false;sc.add(rub);
 const wd=new T.InstancedMesh(new T.BoxGeometry(.16,.2,3.4),mTri('hol',.55,{color:0x9a8876},.7),130);for(let i=0;i<130;i++){const s=R()<.5?-1:1,x=i<16?R(-9,9):s*R(6.5,11),z=i<16?R(-1.3,-.4):R(-80,12);Q.setFromEuler(i<16?new T.Euler(R(-.12,.12),1.57+R(-.5,.5),R(-.3,.3)):new T.Euler(R(-.7,.7),R(6),R(-.3,.3)));wd.setMatrixAt(i,M4.compose(V(x,H(x,z)+(i<16?.03:.2),z),Q,i<16?V(R(.5,.8),R(.35,.6),R(.25,.5)):V(R(.6,1.4),R(.6,1.2),R(.3,1.2))))}wd.castShadow=true;wd.receiveShadow=true;wd.frustumCulled=false;sc.add(wd);
 const mSteel=mTri('met',.6,{color:0x8a8078,roughness:.62,metalness:.35});
 function add(g,m,x,y,z,rx=0,ry=0,rz=0,p=sc){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.rotation.set(rx,ry,rz);o.castShadow=o.receiveShadow=true;p.add(o);return o}
 for(const[x,z,l]of[[-6.6,-7,.12],[6.8,-19,-.5],[-6.8,-31,.25],[6.7,-44,.1]]){const g=add(new T.CylinderGeometry(.06,.11,5.6,8),mSteel,x,H(x,z)+2.6,z,l*.4,0,l);add(new T.CylinderGeometry(.04,.04,1.1,6),mSteel,x<0?.5:-.5,2.7,0,0,0,1.35,g)}
 for(const[x,z]of[[-3.6,-15],[2.4,-22],[5.2,-13],[-1,-33]]){const o=new T.Group();for(const r of[[.8,0,.6],[-.8,.3,.6],[0,.8,1.6]])add(new T.BoxGeometry(.14,2.3,.14),mSteel,0,0,0,...r,o);o.position.set(x,H(x,z)+.65,z);sc.add(o)}
-/* Sandsäcke */
-{const g=new T.SphereGeometry(.5,28,18),P0=g.attributes.position;for(let i=0;i<P0.count;i++){const v=V(P0.getX(i),P0.getY(i),P0.getZ(i)).multiplyScalar(2),f=q=>Math.sign(q)*Math.pow(Math.abs(q),.62);let x=f(v.x),y=f(v.y),z=f(v.z);const e=ss(.72,1,Math.abs(x));y*=1-.62*e;z*=1-.28*e;y-=.16*(1-x*x)*(1-z*z);const w=(vn(x*4+9,z*4+y*3,64,3)-.5)*.13+(vn(x*13+9,z*9+y*8,64,5)-.5)*.05;P0.setXYZ(i,x*.31,(y+w)*.115,(z+w)*.185)}g.computeVertexNormals();const m=new T.InstancedMesh(g,mTri('hes',2.6,{color:0x7f8a92},.5),84);let i=0;for(const cx of[-6.2,-1.9,3.4,7.3])for(let l=0;l<2;l++)for(let k=0;k<7-l;k++){const x=cx-1.5+k*.5+l*.25,z=.08+R(-.05,.05);Q.setFromEuler(new T.Euler(0,R(-.2,.2),R(-.08,.08)));if(i<84)m.setMatrixAt(i++,M4.compose(V(x,H(x,z)+.02+l*.17,z),Q,V(R(.94,1.08),R(.9,1.12),R(.94,1.08))))}m.count=i;m.castShadow=m.receiveShadow=true;sc.add(m)}
-
+// Burned streetcar. Millimetre coordinates and baked sky occlusion from Blender.
+let tram=null;
+if(typeof DecompressionStream!=='undefined'){
+ const data=Uint8Array.from(atob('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'),c=>c.charCodeAt(0));
+ const bytes=new DataView(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+ const pos=[],rgb=[],tint=new T.Color();
+ for(let i=0;i<bytes.byteLength;i+=9){
+  pos.push(bytes.getInt16(i,true)*.001,bytes.getInt16(i+2,true)*.001,bytes.getInt16(i+4,true)*.001);
+  tint.setRGB(bytes.getUint8(i+6)/255,bytes.getUint8(i+7)/255,bytes.getUint8(i+8)/255,T.SRGBColorSpace);
+  rgb.push(tint.r,tint.g,tint.b);
+ }
+ const shell=new T.BufferGeometry();
+ shell.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+ shell.setAttribute('color',new T.Float32BufferAttribute(rgb,3));shell.computeVertexNormals();
+ tram=add(shell,grime({vertexColors:true,roughness:.82},.67,1),-6.55,-.19,-14,.045,.36,-.145);
+}
+// Overhead lines and torn service cables
+{
+ const wires=[];
+ function line(a,b,sag,r){
+  const u=V(...a),v=V(...b),mid=u.clone().lerp(v,.5);mid.y-=sag*2;
+  wires.push(new T.TubeGeometry(new T.QuadraticBezierCurve3(u,mid,v),20,r,5,false));
+ }
+ line([-6.93,5.25,-6.87],[-7.49,5.18,-30.73],.95,.019);
+ line([-6.93,5.25,-6.87],[8.14,4.94,-19.49],1.28,.018);
+ line([8.14,4.94,-19.49],[6.42,5.35,-43.89],2.2,.024);
+ line([-7.49,5.18,-30.73],[6.42,5.35,-43.89],1.1,.022);
+ line([-6.93,5.25,-6.87],[-6.02,4.23,-14.5],1.2,.014);
+ line([8.14,4.94,-19.49],[5.3,.01,-15],1.8,.019);
+ add(merge(wires),new T.MeshStandardMaterial({color:0x252326}),0,0,0).castShadow=false;
+}
+// Scattered broken masonry concentrated along debris fans
+{
+ const groups=[[],[],[]];
+ for(let i=0;i<115;i++){
+  const cx=R(-9.8,9.8),cz=i<46?R(-1.6,1.3):R(-24,-2);
+  for(let k=0;k<14;k++){
+   const x=cx+R(-1,1)*R(.18,1.3),z=cz+R(-.68,.68);
+   const s=k<3?R(.65,1.22):R(.12,.59);
+   const q=new T.Quaternion().setFromEuler(new T.Euler(R(-.38,.38),R(6),R(-.36,.36)));
+   groups[i%3].push(new T.Matrix4().compose(V(x,H(x,z)+.021*s,z),q,V(.249*s,.084*s,.126*s)));
+  }
+ }
+ groups.forEach((g,j)=>{
+  const geo=new T.BoxGeometry(1,1,1,3,2,2),p=geo.attributes.position;
+  for(let i=0;i<p.count;i++){
+   const v=V().fromBufferAttribute(p,i),d=Math.abs(v.x)+Math.abs(v.y)+Math.abs(v.z);
+   if(d>1.1)v.multiplyScalar(.84+.11*Math.sin(13*v.x+32*v.z+17*v.y+j));
+   if(j===1&&v.x>.1)v.x-=.22+.24*v.z;
+   p.setXYZ(i,v.x,v.y,v.z);
+  }
+  geo.computeVertexNormals();
+  const o=new T.InstancedMesh(geo,mTri(j===2?'deb':'w1',1.8,{color:[0xb28872,0xc0a897,0x97918c][j]},.24),g.length);
+  g.forEach((m,i)=>o.setMatrixAt(i,m));o.receiveShadow=true;sc.add(o);
+ });
+}
+// Tightly packed hessian sacks. Pinched end folds, rolled seam and compressed base.
+{
+ const bags=[];
+ for(const cx of [-6.2,-1.9,3.4,7.3])for(let row=0;row<2;row++)for(let k=0;k<7-row;k++){
+  const x=cx-1.5+k*.5+row*.25,z=.08+R(-.04,.04);
+  const a=H(x-.24,z),b=H(x+.24,z);
+  bags.push([x,(a+b)*.25+H(x,z)*.5+.045+row*.142,z,Math.atan2(b-a,.48),row]);
+ }
+ const g=new T.SphereGeometry(1,40,26),p=g.attributes.position,col=[];
+ const fold=x=>Math.sign(x)*Math.pow(Math.abs(x),.65);
+ for(let i=0;i<p.count;i++){
+  const x=fold(p.getX(i)),y=fold(p.getY(i)),z=fold(p.getZ(i)),edge=ss(.49,1,Math.abs(x));
+  const seam=Math.exp(-y*y*90),pleats=Math.sin(z*23+4*x+2*y)*edge;
+  const crease=Math.sin(23*x+6*z+3*y)*ss(.35,.91,Math.abs(z));
+  const h=y*(1-.74*edge)+.092*pleats+.042*crease-.18*(1-x*x)*(1-z*z)+.045*Math.sin(x*7+z*4);
+  p.setXYZ(i,.318*x*(1+.045*seam),.102*Math.max(-.84,h),.196*z*(1-.09*edge+.065*seam+.04*crease));
+  const oc=(.65+.35*ss(-.65,.45,y))*(1-.3*edge)*(1+.18*seam+.1*pleats);
+  col.push(oc,oc,oc);
+ }
+ g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();
+ const mat=mTri('hes',.86,{vertexColors:true,color:0xb5ab93},.51);
+ const clothShader=mat.onBeforeCompile;
+ mat.onBeforeCompile=s=>{
+  clothShader(s);
+  s.fragmentShader=s.fragmentShader.replace('#include <roughnessmap_fragment>',`
+   vec2 weave=vec2(vL.x,vL.y+vL.z);
+   vec3 mud=texture2D(tN,weave*1.65).rgb;
+   float wet=smoothstep(.43,.64,mud.g-.068*vLn.y);
+   diffuseColor.rgb*=mix(vec3(.64,.59,.52),vec3(1.05),wet);
+   diffuseColor.rgb*=.78+.44*texture2D(tN,weave*4.).b;
+   #include <roughnessmap_fragment>
+  `);
+ };
+ const m=new T.InstancedMesh(g,mat,bags.length);
+ bags.forEach(([x,y,z,rz,row],i)=>{
+  Q.setFromEuler(new T.Euler(R(-.11,.11),R(-.24,.24),rz+R(-.07,.07)));
+  m.setMatrixAt(i,M4.compose(V(x,y,z),Q,V(R(.95,1.06),R(.94,1.08),R(.96,1.1))));
+  m.setColorAt(i,new T.Color().setScalar(R(.74,1.08)*(row?1:.75)));
+ });
+ m.castShadow=m.receiveShadow=true;sc.add(m);
+}
 const mPr=(n,m=.1,ro=.75)=>new T.MeshStandardMaterial({map:TX[n+'_d'],normalMap:TX[n+'_n'],roughness:ro,metalness:m});
 {const pr=(n,x,z,ry,rx=0,rz=0,dy=0,sc_=1,m)=>{const o=add(ME[n],m||(PM[n]??=mPr(n,n=='pamm'||n=='pcan'?.45:.05,.62)),x,H(x,z)+dy,z,rx,ry,rz);o.scale.setScalar(sc_)},PM={};
  pr('pcra',-3.4,2.6,.35);pr('pcra',-3.25,2.55,.9,0,0,.45);pr('pcra',5.9,3.1,1.2);pr('pamm',.75,1.05,.4);pr('pamm',-1.05,1.3,2.1);pr('pamm',.95,1.45,1.3,0,1.5,.08);pr('pamm',3.4,1.2,.2);pr('pamm',-5.6,1.35,1);pr('pcan',-3.9,3.3,.5);pr('pcan',5.2,2.7,2.2,0,1.45,.1);pr('pcan',6.6,3.3,.1);pr('pspa',1.75,.75,.4,-.35,.12,-.05);pr('pgre',.55,.98,.8,1.5,0,.06);pr('pgre',.45,1.02,1.2,1.5,0,.06)}
@@ -202,7 +311,7 @@ const EU=new T.Euler();
 function chUp(dt){let any=0;DB.forEach((d,i)=>{if(!d.on)return;any=1;d.v.y-=9.8*dt;d.p.addScaledVector(d.v,dt);d.r.addScaledVector(d.w,dt);const h=H(d.p.x,d.p.z)+d.s*.15;if(d.p.y<h){d.p.y=h;if(d.v.y<-2.5){d.v.multiplyScalar(.4);d.v.y*=-.6;d.w.multiplyScalar(.4)}else d.on=0}dm.setMatrixAt(i,M4.compose(d.p,Q.setFromEuler(EU.setFromVector3(d.r)),V(d.s,d.s*.8,d.s)))});if(any)dm.instanceMatrix.needsUpdate=true}
 /* Schnee und Asche */
 const SN=1700,sg=new T.BufferGeometry();{const a=new Float32Array(SN*3),b=new Float32Array(SN);for(let i=0;i<SN;i++){a[i*3]=R(26);a[i*3+1]=R(14);a[i*3+2]=R(26);b[i]=R()}sg.setAttribute('position',new T.BufferAttribute(a,3));sg.setAttribute('s',new T.BufferAttribute(b,1))}
-const snow=new T.Points(sg,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:{value:0},c:{value:V()},px:{value:1}},vertexShader:'attribute float s;uniform float t,px;uniform vec3 c;varying float a,k;void main(){vec3 b=vec3(26.,14.,26.);vec3 p=position+vec3(t*(1.1+s)+sin(t*.7+s*40.)*.6,-t*(.7+s*.9),t*.6+cos(t*.5+s*30.)*.5);p=mod(p-c+b*.5,b)-b*.5+c;vec4 v=viewMatrix*vec4(p,1.);k=step(.72,s);gl_PointSize=px*(5.+s*9.)/max(-v.z,.6);gl_PointSize=min(gl_PointSize,px*2.7);a=smoothstep(1.2,2.8,-v.z)*smoothstep(13.,6.,-v.z);gl_Position=projectionMatrix*v;}',fragmentShader:'varying float a,k;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(mix(vec3(.75,.78,.82),vec3(.06,.05,.045),k),a*.75*smoothstep(.5,.2,r));}'}));snow.frustumCulled=false;snow.renderOrder=6;sc.add(snow);
+const snow=new T.Points(sg,new T.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{t:{value:0},c:{value:V()},px:{value:1}},vertexShader:'attribute float s;uniform float t,px;uniform vec3 c;varying float a,k;void main(){vec3 b=vec3(26.,14.,26.);vec3 p=position+vec3(t*(1.1+s)+sin(t*.7+s*40.)*.6,-t*(.7+s*.9),t*.6+cos(t*.5+s*30.)*.5);p=mod(p-c+b*.5,b)-b*.5+c;vec4 v=viewMatrix*vec4(p,1.);k=step(.72,s);gl_PointSize=px*(1.9+s*5.2)/max(-v.z,.6);gl_PointSize=min(gl_PointSize,px*1.52);a=smoothstep(1.2,2.8,-v.z)*smoothstep(13.,6.,-v.z);gl_Position=projectionMatrix*v;}',fragmentShader:'varying float a,k;void main(){float r=length(gl_PointCoord-.5);gl_FragColor=vec4(mix(vec3(.75,.78,.82),vec3(.06,.05,.045),k),a*.62*(1.-smoothstep(.15,.5,r)));}'}));snow.frustumCulled=false;snow.renderOrder=6;sc.add(snow);
 /* Leuchtspuren */
 const TR=[];for(let i=0;i<14;i++){const g=new T.CylinderGeometry(.012,.02,1,5);g.rotateX(Math.PI/2);const m=new T.Mesh(g,new T.MeshBasicMaterial({color:new T.Color(5,2.6,1),fog:false}));m.visible=false;sc.add(m);TR.push({m,l:0})}let tri=0;
 function tracer(a,b){const t=TR[tri++%14],d=b.clone().sub(a),L=d.length();t.d=d.normalize();t.p=a.clone();t.L=L;t.l=L/240;t.m.scale.z=5;t.m.visible=true;t.m.lookAt(t.p.clone().add(t.d));t.m.position.copy(a);t.m.lookAt(a.clone().add(t.d))}
@@ -268,7 +377,10 @@ const BO=['pelvis','chest','head','ua.L','la.L','ha.L','ua.R','la.R','ha.R','ul.
 const NX={ua:'la',la:'ha',ha:0,ul:'ll',ll:'fo'};const INV=BO.map(b=>{const[a,s]=b.split('.'),q=new T.Quaternion();if(a!='pelvis'&&a!='chest'&&a!='head'&&a!='fo'){const d=a=='ha'?jv('ha.'+s).sub(jv('la.'+s)):jv(NX[a]+'.'+s).sub(jv(b));q.setFromUnitVectors(D0,d.normalize())}REST[b]=q;return new T.Matrix4().compose(jv(b),q,ONE).invert()});
 const mSol=de=>{const m=new T.MeshStandardMaterial({map:TX[(de?'de':'ru')+'_d'],normalMap:TX[(de?'de':'ru')+'_n'],roughness:.92});m.color.setScalar(R(1.15,1.5));m.normalScale.set(1.2,1.2);m.uB={value:0};m.uS={value:R(9)};m.onBeforeCompile=s=>{s.uniforms.uB=m.uB;s.uniforms.uS=m.uS;s.uniforms.tN={value:tN};
  s.vertexShader='varying vec3 vR;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvR=position;');s.fragmentShader='varying vec3 vR;uniform float uB,uS;uniform sampler2D tN;float bl;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
- {float n=texture2D(tN,vR.xy*1.7+uS).r,k=texture2D(tN,vR.zy*7.+vR.xy*5.+uS).g;float d=length((vR-vec3(sin(uS)*.09,1.22-uB*.12,0.))*vec3(1.3,.8,.7));bl=smoothstep(.04,-.05,d-uB*.36+(n-.5)*.34+(k-.5)*.16)*step(.01,uB);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.25+vec3(.05,.004,.003)*(.5+k),bl*.85);}`).replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(roughness,.6,bl);')};m.customProgramCacheKey=()=>'sol';return m};
+ {float n=texture2D(tN,vR.xy*1.7+uS).r,k=texture2D(tN,vR.zy*7.+vR.xy*5.+uS).g;float d=length((vR-vec3(sin(uS)*.09,1.22-uB*.12,0.))*vec3(1.3,.8,.7));float salt=smoothstep(.55,.79,n*.38+k*.62+.12*smoothstep(1.4,1.65,vR.y));
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.39,.415,.44),salt*.43);
+ diffuseColor.rgb*=.63+.37*smoothstep(.04,.44,vR.y+.09*(k-.5));
+ bl=smoothstep(.04,-.05,d-uB*.36+(n-.5)*.34+(k-.5)*.16)*step(.01,uB);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*.25+vec3(.05,.004,.003)*(.5+k),bl*.85);}`).replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(roughness,.6,bl);')};m.customProgramCacheKey=()=>'sol';return m};
 const mRif=new T.MeshStandardMaterial({map:TX.gun_d,normalMap:TX.gun_n,roughnessMap:TX.gun_a,metalnessMap:TX.gun_a,metalness:.85,roughness:.9});
 // Split only this casualty's index buffer. Shared uniforms and other men stay intact.
 const tornMat=new T.MeshStandardMaterial({color:0x501619,roughness:.71,flatShading:true});
@@ -341,7 +453,11 @@ class Sol{constructor(de,x,z,name){this.de=de;this.name=name;this.g=new T.Group(
   B.chest.position.copy(jv('chest')).sub(jv('pelvis'));this.h=B.head;this.h.position.copy(jv('head')).sub(jv('pelvis'));this.a=[B['ua.L'],B['la.L'],B['ua.R'],B['la.R']];this.l=[B['ul.L'],B['ll.L'],B['ul.R'],B['ll.R']];
   const m=new T.SkinnedMesh(ME[de?'de':'ru'],this.mat=mSol(de));m.castShadow=m.receiveShadow=true;m.frustumCulled=false;this.g.add(m);m.bind(new T.Skeleton(BO.map(n=>B[n]),INV),new T.Matrix4());this.m=m;
   this.r=new T.Group();const rm=new T.Mesh(ME.gunlow,mRif);rm.position.z=-.25;rm.castShadow=true;this.r.add(rm);this.t.add(this.r);sc.add(this.g);
-  this.p=V(x,H(x,z),z);this.yaw=de?0:Math.PI;this.st=de?'cover':'run';this.c=R(3);this.ph=R(6);this.dk=1;this.up=0;this.dead=0;this.vel=V();this.s=R(.97,1.05);this.g.scale.setScalar(this.s);this.act=R(1,4);this.shoot=0;this.pose(0)}
+  this.p=V(x,H(x,z),z);this.yaw=de?0:Math.PI;this.st=de?'cover':'run';this.c=R(3);this.ph=R(6);this.dk=1;this.up=0;this.dead=0;this.vel=V();this.s=R(.945,1.06);this.g.scale.setScalar(this.s);this.act=R(1,4);
+  if(de){
+   this.mat.color.multiply(new T.Color().setRGB(R(.82,1.11),R(.88,1.09),R(.79,1.05)));
+   this.exhale=R(.2,2.4);this.h.scale.setScalar(R(.95,1.045));
+  }this.shoot=0;this.pose(0)}
  fin2(lean,flat){const B=this.B;B.pelvis.position.copy(this.t.position);B.pelvis.quaternion.copy(this.t.quaternion).slerp(Q.identity(),.45);
   for(const s of['L','R']){const la=B['la.'+s],ha=B['ha.'+s];ha.position.copy(v1.set(0,-L_la,0).applyQuaternion(la.quaternion)).add(la.position);ha.quaternion.copy(la.quaternion);
    const ll=B['ll.'+s],fo=B['fo.'+s];fo.position.copy(v1.set(0,-L_ll,0).applyQuaternion(ll.quaternion)).add(ll.position);fo.quaternion.copy(ll.quaternion).multiply(Q.copy(REST['ll.'+s]).invert());if(flat)fo.quaternion.slerp(Q.identity(),flat)}}
@@ -364,7 +480,17 @@ class Sol{constructor(de,x,z,name){this.de=de;this.name=name;this.g=new T.Group(
   if(run){r.position.set(.03,.17,-.27);r.rotation.set(.35,.95,.2)}else{const u=this.up;r.position.set(mix(.03,.12,u),mix(.2,.52,u),mix(-.26,-.26+this.shoot*.06,u));r.rotation.set(mix(.5,-lean+this.shoot*.05,u),mix(.7,0,u),0)}
   this.h.rotation.set(-lean*.8+(run?0:mix(-.2,.0,this.up)),run?0:mix(.3*Math.sin(tm*.6+this.c),-.1,this.up),0);r.updateMatrix();const hr=V(.035,-.02,.2).applyMatrix4(r.matrix),hl=V(-.035,-.045,-.27).applyMatrix4(r.matrix);
   ik(this.a[0],this.a[1],SL,hl,L_ua,L_la,V(-.6,-1,0));ik(this.a[2],this.a[3],SR,hr,L_ua,L_la,V(1,-.8,.4));
-  ik(this.l[0],this.l[1],V(-.11,hy-.01,0),V(f1[0],f1[1]+.075,f1[2]),L_ul,L_ll,V(-.15,0,-1));ik(this.l[2],this.l[3],V(.11,hy-.01,0),V(f2[0],f2[1]+.075,f2[2]),L_ul,L_ll,V(.15,0,-1));this.fin2(lean,run?.25:.85)}
+  ik(this.l[0],this.l[1],V(-.11,hy-.01,0),V(f1[0],f1[1]+.075,f1[2]),L_ul,L_ll,V(-.15,0,-1));ik(this.l[2],this.l[3],V(.11,hy-.01,0),V(f2[0],f2[1]+.075,f2[2]),L_ul,L_ll,V(.15,0,-1));this.fin2(lean,run?.25:.85);
+  if(this.de){
+   this.h.rotation.z=.055*Math.sin(tm*.76+this.ph);
+   this.h.rotation.y+=.16*(1-this.up)*Math.sin(tm*1.25+this.ph);
+   if((this.exhale-=dt)<0){
+    this.exhale=R(2.2,4.3);
+    const v=this.h.localToWorld(V(0,.01,-.14));
+    for(let i=0;i<3;i++)sp(v.x,v.y,v.z,R(-.23,-.09),R(.11,.24),R(-.68,-.32),R(.78,1.36),.033,.32,[.67,.71,.76],.19,{fi:.15});
+   }
+  }
+ }
  muz(){return this.r.localToWorld(V(0,.05,-.87))}
  fire(){this.shoot=1;const m=this.muz();muzzle(m,.45);snd.shot(m);const to=this.de?V(R(-6,6),R(.4,1.6),-45):V(cam.position.x+R(-3,3),cam.position.y+R(-.6,1.2),cam.position.z);if(R()<.4)tracer(m,to)}
  kill(from,pw=0){if(this.dead)return;this.dead=.001;this.fl=[0,0,0,0,0,0].map(()=>R(-1,1));this.tw=R(-.7,.7);const d=from?this.p.clone().sub(from):V(R(-1,1),0,this.de?1:-1);d.y=0;d.normalize();this.dir=(d.z>0)==(this.de)?1:-1;if(pw){this.air=1;this.vel.copy(d).multiplyScalar(pw*R(.7,1.1));this.vel.y=pw*R(.8,1.2);this.p.y+=.15}
@@ -410,6 +536,10 @@ const spurt=(x,z,s=1)=>{const y=H(x,z);for(let i=0;i<4;i++)sp(x,y,z,R(-.6,.6),R(
 const lightAt=(p,i)=>{const l=PL[fi=1-fi];l.position.copy(p);l.position.y+=1;flash[fi]=i};
 let tq=[],trm=0,conc=0,lens=0,red=0,skyF=0;const later=(t,f)=>tq.push([t,f]),trauma=x=>trm=Math.min(1.25,trm+x);
 function boom(p,s=1,keep){const g=H(p.x,p.z),onG=p.y<g+1.6;const x=p.x,y=onG?g+.2:p.y,z=p.z;
+ if(onG)for(let i=0;i<14;i++){
+  const angle=i*2.4,speed=R(3.2,7)*s;
+  sp(x,y+.08,z,Math.sin(angle)*speed,R(.45,1.3),Math.cos(angle)*speed,R(1.45,3.2),.12,R(.9,1.7)*s,[.56,.59,.62],.51,{dr:1.55,fi:.055});
+ }
  sp(x,y+.6,z,0,0,0,.13,2*s,6.5*s,[7,4.4,2],1,{ad:1,t:2,fi:.01});for(let i=0;i<11;i++)sp(x+R(-.7,.7)*s,y+R(.2,1.6)*s,z+R(-.7,.7)*s,R(-4,4)*s,R(1,7)*s,R(-4,4)*s,R(.3,.65),.5*s,R(1.2,2.4)*s,[5,1.9,.45],.9,{ad:.9,t:1,fi:.02,dr:3});
  for(let i=0;i<30;i++){const a=R(6.28),q=R(.2,3.4)*s,k=R(.7,1.2);sp(x+Math.cos(a)*.5,y,z+Math.sin(a)*.5,Math.cos(a)*q,R(5,15.5)*Math.sqrt(s),Math.sin(a)*q,R(1.2,2.5),.35*s,R(1.1,2.3)*s,[.115*k,.095*k,.078*k],1,{t:3,g:9.2,dr:.35,fi:.02})}
  for(let i=0;i<13;i++){const k=R(.7,1.1);sp(x+R(-1,1)*s,y+R(.3,3)*s,z+R(-1,1)*s,R(-1.4,1.4),R(.8,3.6)*s,R(-1.4,1.4),R(4,9),.8*s,R(3,5.4)*s,[.15*k,.135*k,.12*k],.75,{dr:.8})}
@@ -430,12 +560,48 @@ const mArm=new T.MeshStandardMaterial({map:TX.arm_d,normalMap:TX.arm_n,roughness
  {float n=texture2D(tN,vR.zy*2.3).r*.6+texture2D(tN,vR.xz*6.).g*.4;bl=smoothstep(.62,.5,n+(1.-uB)*.5)*step(.01,uB);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.008,.005),bl*.85);}`).replace('#include <roughnessmap_fragment>','float roughnessFactor=mix(roughness,.35,bl);')};
 {const P=(n,m)=>{const o=new T.Mesh(ME[n],m);o.receiveShadow=true;o.frustumCulled=false;gun.add(o);return o};P('gun',mRif);gun.bolt=P('boltb',mRif);gun.ba=new T.Group();gun.ba.position.y=.052;const q=P('bolta',mRif);q.position.y=-.052;gun.ba.add(q);gun.add(gun.ba);gun.lh=P('armL',mArm);gun.rh=P('armR',mArm)}
 cam.add(gun);
+// Local coordinates keep wear fixed to the weapon as it cycles.
+const firstMetal=mRif.clone();firstMetal.roughness=.76;firstMetal.normalScale.set(1.22,1.22);
+firstMetal.onBeforeCompile=s=>{
+ s.uniforms.grit={value:tN};
+ s.vertexShader='varying vec3 rifleP;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nrifleP=position;');
+ s.fragmentShader='varying vec3 rifleP;uniform sampler2D grit;\n'+s.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  vec2 woodUV=vec2((rifleP.y+rifleP.x)*7.,rifleP.z*.7);
+  float oil=texture2D(grit,woodUV).g;
+  float wear=smoothstep(.64,.82,texture2D(grit,woodUV*vec2(4.,12.)).b);
+  diffuseColor.rgb*=.68+.72*oil;
+  diffuseColor.rgb+=vec3(.095,.088,.077)*wear;
+ `);
+};
+gun.traverse(o=>{if(o.material===mRif)o.material=firstMetal});
+const casings=new T.InstancedMesh(new T.CylinderGeometry(.004,.006,.056,8),new T.MeshStandardMaterial({color:0xb88b41,metalness:.76,roughness:.36}),24);
+casings.count=0;casings.frustumCulled=false;sc.add(casings);
+let casingId=0;const falling=[];
+function eject(){
+ const id=casingId++%24;
+ casings.count=Math.min(casingId,24);
+ falling.push({id,p:gun.localToWorld(V(.025,.065,.028)),v:V(1.7,1.35,.2).applyQuaternion(cam.quaternion),rot:R(6),hit:false});
+}
+function brass(dt){
+ for(let i=falling.length-1;i>=0;i--){
+  const a=falling[i],p=a.p;a.v.y-=9.81*dt;p.addScaledVector(a.v,dt);a.rot+=dt*14;
+  const h=H(p.x,p.z)+.007;
+  if(p.y<h){
+   p.y=h;
+   if(a.hit)falling.splice(i,1);
+   a.hit=true;a.v.multiplyScalar(.34);a.v.y*=-1;
+  }
+  casings.setMatrixAt(a.id,M4.compose(p,Q.setFromEuler(EU.set(Math.PI/2,a.rot,p.y===h?0:a.rot)),ONE));
+  casings.instanceMatrix.needsUpdate=true;
+ }
+}
 function hurt(d){if(state!=1||pl.god)return;pl.hp-=d;red=Math.min(1,red+d/38);trauma(.25);if(pl.hp<=0)die()}
 function die(){state=2;surv=clock;pl.fall=.001;conc=1;snd.fade(.35,1);later(2.6,finish)}
 function shoot(){if(state!=1||pl.cy>0||pl.rl>0)return;if(!pl.mag){pl.rl=2.6;snd.click(.2);snd.click(1,1800);snd.click(1.5,2200);snd.click(2.2,2900);return}
- pl.mag--;pl.cy=1.25;pl.rec=1;trauma(.13);const m=gun.localToWorld(V(0,.045,-.66));muzzle(m,.55);lightAt(m,60);snd.shot(cam.position,true);snd.bolt();
- const d=V(0,0,-1).applyQuaternion(cam.quaternion),sp_=pl.ak>.6?.002:.014;d.x+=R(-sp_,sp_);d.y+=R(-sp_,sp_);let best,bd=1e9;for(const f of foe)if(!f.dead){const h=f.st=='run'?1.55:1.05,a=f.p.clone().add(V(0,h*.55,0)).sub(cam.position),t=a.dot(d);if(t<1)continue;const q=a.addScaledVector(d,-t);if(Math.hypot(q.x,q.z)<.34+t*(TOUCH?.013:.005)&&Math.abs(q.y)<h*.55+t*.006&&t<bd){bd=t;best=f}}
- if(best)later(bd/700,()=>best.kill(cam.position));else for(let t=1;t<90;t+=.6){const q=cam.position.clone().addScaledVector(d,t);if(q.y<H(q.x,q.z)){spurt(q.x,q.z,.7);break}if(Math.abs(q.x)>10.4&&q.y<13){dust(q.x,q.y,q.z,-Math.sign(q.x),.4,0,1);break}}ui()}
+ pl.mag--;pl.cy=1.25;later(.65,eject);pl.rec=1;trauma(.13);const m=gun.localToWorld(V(0,.045,-.66));muzzle(m,.55);lightAt(m,60);snd.shot(cam.position,true);snd.bolt();
+ const d=V(0,0,-1).applyQuaternion(cam.quaternion),sp_=pl.ak>.6?.002:.014;d.x+=R(-sp_,sp_);d.y+=R(-sp_,sp_);const impact=tram&&new T.Raycaster(cam.position,d.clone().normalize(),0,34).intersectObject(tram,false)[0];
+ let best,bd=impact?impact.distance:1e9;for(const f of foe)if(!f.dead){const h=f.st=='run'?1.55:1.05,a=f.p.clone().add(V(0,h*.55,0)).sub(cam.position),t=a.dot(d);if(t<1)continue;const q=a.addScaledVector(d,-t);if(Math.hypot(q.x,q.z)<.34+t*(TOUCH?.013:.005)&&Math.abs(q.y)<h*.55+t*.006&&t<bd){bd=t;best=f}}
+ if(best)later(bd/700,()=>best.kill(cam.position));else if(impact){const q=impact.point;dust(q.x,q.y,q.z,0,.2,.3,.38)}else for(let t=1;t<90;t+=.6){const q=cam.position.clone().addScaledVector(d,t);if(q.y<H(q.x,q.z)){spurt(q.x,q.z,.7);break}if(Math.abs(q.x)>10.4&&q.y<13){dust(q.x,q.y,q.z,-Math.sign(q.x),.4,0,1);break}}ui()}
 const nades=[],ng=new T.Mesh(ME.pgre,mPr('pgre'));
 function nade(){if(state!=1||!pl.gr||pl.nt>0)return;pl.gr--;pl.nt=1.4;snd.click(0,1500);const o=ng.clone();o.position.copy(cam.position).add(V(.2,.1,-.3).applyQuaternion(cam.quaternion));sc.add(o);const v=V(0,.42,-1).normalize().applyQuaternion(cam.quaternion).multiplyScalar(17);nades.push({o,v,t:3.2});ui()}
 function nUp(dt){for(let i=nades.length-1;i>=0;i--){const n=nades[i];n.t-=dt;n.v.y-=9.8*dt;n.o.position.addScaledVector(n.v,dt);n.o.rotation.x-=dt*n.v.length()*.8;const p=n.o.position,h=H(p.x,p.z)+.05;if(p.y<h){p.y=h;n.v.multiplyScalar(.35);n.v.y=Math.abs(n.v.y)*.6}if(Math.abs(p.x)>10)n.v.x*=-.3;if(n.t<=0){sc.remove(n.o);nades.splice(i,1);boom(p.clone(),.72);for(const k of TK)if(k.g.visible&&k.al&&!k.de&&k.g.position.distanceTo(p)<3)tkDie(k)}}}
@@ -479,7 +645,9 @@ function finish(){state=3;$('hud').style.opacity=0;$('black').style.transition='
  L.forEach((t,i)=>{const p=document.createElement('p');p.textContent=t;e.append(p);setTimeout(()=>p.className='s',4500+i*3600)});const b=document.createElement('button');b.textContent='Noch einmal';b.onclick=()=>location.reload();e.append(b);setTimeout(()=>b.className='s',16000);setTimeout(()=>e.style.display='flex',4300)}
 const FIRES=[V(-9.6,1,-24),V(9.8,1.2,-52),V(12,5,-30),V(-12.5,8,-44)];
 function ai(dt){const live=foe.filter(f=>!f.dead).length;if(live<foeMax&&R()<dt*.9){const f=new Sol(false,R(-7.5,7.5),R(-74,-56));f.stopz=R(-46,-34);foe.push(f);if(foe.length>22){const i=foe.findIndex(q=>q.dead>8);if(i>=0)sc.remove(foe.splice(i,1)[0].g)}}
- for(const f of foe){if(!f.dead){if(f.st=='run'){f.p.z+=dt*4.1;f.p.x+=Math.sin(f.c+now*.7)*dt*.9;f.p.x=cl(f.p.x,-8,8);f.yaw=Math.PI+Math.sin(f.c+now*.7)*.2;if(f.p.z>f.stopz){f.st='hold';f.act=R(.8,2);f.n=2+(R()*3|0);f.want=0}}
+ for(const f of foe){if(!f.dead){if(f.st=='run'){f.p.z+=dt*4.1;f.p.x+=Math.sin(f.c+now*.7)*dt*.9;f.p.x=cl(f.p.x,-8,8);
+ if(tram&&f.p.z>-24&&f.p.z<-8)f.p.x=Math.max(f.p.x,mix(-8,-4.35+(f.p.z+14)*.37,ss(-24,-18,f.p.z)));
+ f.yaw=Math.PI+Math.sin(f.c+now*.7)*.2;if(f.p.z>f.stopz){f.st='hold';f.act=R(.8,2);f.n=2+(R()*3|0);f.want=0}}
    else if((f.act-=dt)<0){if(f.want<.5){f.want=1;f.act=R(.6,1.2)}else if(f.n-->0){f.fire();f.act=R(.7,1.6);const d=f.p.z-pl.z;if(state==1){const exp=pl.dk>.6?.02:.17;if(R()<.5)snd.crack();if(R()<exp*cl(1.5+d/60,.4,1.4))hurt(R(9,17));else if(R()<.4)spurt(pl.x+R(-2.5,2.5),R(-1.2,-.3),.9)}}else{f.want=0;if(f.p.z<-14){f.stopz=f.p.z+R(6,13);f.st='run'}else{f.act=R(1.5,3);f.n=3}}}}
   f.pose(dt)}
  for(const m of men){if(!m.dead&&m.st=='cover'&&(m.act-=dt)<0){if(!m.want){m.want=1;m.act=R(.7,1.3);m.n=1+(R()*2|0)}else if(m.n-->0&&live){m.fire();m.act=R(1.1,1.9);const q=foe.filter(f=>!f.dead&&f.p.z>-40);if(q.length&&R()<.13)q[R()*q.length|0].kill(m.p)}else{m.want=0;m.act=R(1.2,3.6)}}if(!m.dead&&trm>.6&&m.st=='cover'){m.want=0;m.act=Math.max(m.act,1)}m.pose(dt)}}
@@ -504,16 +672,16 @@ const mGR=sm({m:{value:null},d:{value:null},s:{value:new T.Vector3()}},`uniform 
 const mAB=sm({m:{value:null},px:{value:new T.Vector2()}},'uniform sampler2D m;uniform vec2 px;void main(){float o=0.;for(int x=-1;x<=2;x++)for(int y=-1;y<=2;y++)o+=texture2D(m,u+(vec2(float(x),float(y))-.5)*px).r;gl_FragColor=vec4(o/16.);}');
 const mF=sm({ao:{value:null},gr:{value:null},m:{value:null},b:{value:null},n:{value:tN},t:{value:0},co:{value:0},le:{value:0},re:{value:0},as:{value:1},ea:{value:0}},`uniform sampler2D m,b,n,ao,gr;uniform float t,co,le,re,as,ea;
  vec3 S(vec2 p){return texture2D(m,p).rgb;}float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
- void main(){vec2 c=u-.5;float r=length(c*vec2(as,1.)*.8);vec2 w=vec2(sin(t*2.3+u.y*5.),cos(t*1.9+u.x*4.))*.007*co;vec2 p=u+w;float ca=.0012+.007*co;vec3 k;
+ void main(){vec2 c=u-.5;float r=length(c*vec2(as,1.)*.8);vec2 w=vec2(sin(t*2.3+u.y*5.),cos(t*1.9+u.x*4.))*.007*co;vec2 p=u+w;float ca=.00013+.003*co;vec3 k;
  k=vec3(S(p+c*ca*2.).r,S(p).g,S(p-c*ca*2.).b);if(co>.02){vec2 o=vec2(.022*co+.004*sin(t*1.4),.006*co);vec3 q=vec3(0.);for(int i=0;i<8;i++){float a=float(i)*.785;q+=S(p+vec2(cos(a),sin(a))*.0085*co+o*(mod(float(i),2.)-.5));}k=mix(k,q/8.,min(1.,co*1.5));}
  k*=mix(texture2D(ao,p).r,1.,smoothstep(1.2,3.,dot(k,vec3(.33))));k+=texture2D(b,p).rgb*(.55+co*.5)+texture2D(gr,p).rgb*vec3(1.,.8,.58)*1.5;
  vec2 du=mat2(.8,.6,-.6,.8)*u*vec2(as,1.);vec3 d1=texture2D(n,du*.31).rgb,d2=texture2D(n,du*.77+.3).rgb;float di=smoothstep(.68-.17*le,.74-.12*le,d2.g*.6+d1.b*.2+r*.32)*le;k=mix(k,k*.12+vec3(.02,.016,.012),di*.88);
- k*=1.45;k=(k*(2.51*k+.03))/(k*(2.43*k+.59)+.14);float l=dot(k,vec3(.3,.59,.11));k=mix(vec3(l),k,.74-.45*co);k=mix(k*vec3(.93,.98,1.04),k*vec3(1.05,1.,.93),smoothstep(.1,.7,l));
+ k*=1.25;k=(k*(2.51*k+.03))/(k*(2.43*k+.59)+.14);float l=dot(k,vec3(.3,.59,.11));k=mix(vec3(l),k,.74-.45*co);k=mix(k*vec3(.83,.97,1.11),k*vec3(1.04,1.,.95),smoothstep(.1,.7,l));
  {vec3 z1=texture2D(n,du*.9+.17).rgb,z2=texture2D(n,du*.23+.6).rgb;float bs=smoothstep(.74-.2*re,.77-.19*re,z1.g*.62+z2.r*.2+r*.34)*step(.05,re);k=mix(k,vec3(.2,.012,.008)*(.35+l*1.2),bs*.86);}
  k*=1.-smoothstep(.34,.92,r)*(.72+.2*ea);k=mix(k,vec3(.16,.01,.006),re*smoothstep(.16,.75,r+.1*d1.r)*.85);
- k=pow(max(k,0.),vec3(1./2.2));k+=(hh(u*917.+fract(t)*13.)-.5)*.055;gl_FragColor=vec4(k,1.);}`);
+ k=pow(max(k,0.),vec3(1./2.2));k+=(hh(u*917.+fract(t)*13.)-.5)*.028;gl_FragColor=vec4(k,1.);}`);
 let dpr=1;function size(){const w=innerWidth,h=innerHeight;ren.setPixelRatio(1);const W=Math.round(w*dpr),Hh=Math.round(h*dpr);ren.setSize(W,Hh,false);A0.setSize(W,Hh);b1.setSize(W>>2,Hh>>2);b2.setSize(W>>2,Hh>>2);gr.setSize(W>>2,Hh>>2);ao.setSize(W>>1,Hh>>1);ao2.setSize(W>>1,Hh>>1);cam.aspect=w/h;cam.updateProjectionMatrix();mF.uniforms.as.value=w/h;snow.material.uniforms.px.value=Hh/110*1.0}
-dpr=Math.min(devicePixelRatio||1,TOUCH?1.35:1.25);size();addEventListener('resize',size);
+const maxDpr=Math.min(devicePixelRatio||1,TOUCH?1.35:1.5);dpr=maxDpr;size();addEventListener('resize',size);
 let shf=0,fxOn=true,fxWas=true;const AOs=.5;ren.shadowMap.autoUpdate=false;function draw(){if(envQ<0){envQ=0;envUp()}ren.shadowMap.needsUpdate=(shf++%2)==0;ren.setRenderTarget(A0);ren.render(sc,cam);const p=(m,t)=>{fq.material=m;ren.setRenderTarget(t);ren.render(fs,fc)};if(fxOn!==fxWas){fxWas=fxOn;if(!fxOn){const c=new T.Color();ren.getClearColor(c);ren.setClearColor(0xffffff,1);ren.setRenderTarget(ao);ren.clear();ren.setClearColor(0,1);ren.setRenderTarget(gr);ren.clear();ren.setClearColor(c,1)}}
  if(fxOn){const U=mAO.uniforms;U.d.value=A0.depthTexture;U.pi.value.copy(cam.projectionMatrixInverse);U.px.value.set(1/ao.width,1/ao.height);U.pj.value=.5/Math.tan(cam.fov*Math.PI/360);p(mAO,ao2);mAB.uniforms.m.value=ao2.texture;mAB.uniforms.px.value.set(1/ao.width,1/ao.height);p(mAB,ao);
   const v=V(-34,34,-52).normalize().multiplyScalar(200).add(cam.position).project(cam),f=V(-34,34,-52).normalize().dot(V(0,0,-1).applyQuaternion(cam.quaternion));mGR.uniforms.m.value=A0.texture;mGR.uniforms.d.value=A0.depthTexture;mGR.uniforms.s.value.set(v.x*.5+.5,v.y*.5+.5,f>0?ss(.15,.7,f):0);p(mGR,gr)}
@@ -544,8 +712,9 @@ function step(dt){now+=dt;if(envQ>0&&(envQ-=dt)<=0)envQ=-1;if(state==1){const f=
  {const c=pl.cy>0&&pl.cy<1?(1-pl.cy):0,rot=c?ss(.05,.2,c)-ss(.75,.92,c):0,sl=c?ss(.2,.42,c)-ss(.52,.75,c):0,hm=c?ss(0,.1,c)-ss(.88,1,c):0;gun.bolt.position.z=sl*.085;gun.ba.position.z=sl*.085;gun.ba.rotation.z=rot*1.25;const lo=pl.ak*(1-hm);gun.rh.position.set(hm*.03+lo*.03,hm*.03+rot*.02-lo*.055,-hm*.11+sl*.085+lo*.03);gun.rh.rotation.set(0,hm*.12,hm*.12)}gun.visible=fk<.8;
  /* Welt */
  ai(dt);for(const k of TK)tkUp(k,dt);if(T34.al&&T34.g.position.z>-30)T34.sp=0;if(T34b.al&&T34b.g.position.z>-19)T34b.sp=0;
- airUp(dt);nUp(dt);dynUp(dt);chUp(dt);trUp(dt);
+ brass(dt);airUp(dt);nUp(dt);dynUp(dt);chUp(dt);trUp(dt);
  for(const f of FIRES){if(R()<dt*11)sp(f.x+R(-.8,.8),f.y+R(.5),f.z+R(-.8,.8),0,R(1.4,3),0,R(.5,.9),.5,R(.7,1.2),[3.2,1.25,.28],.65,{ad:.9,t:1});if(R()<dt*2.6)sp(f.x,f.y+1.6,f.z,R(-.2,.3),R(1.2,2.4),0,R(7,12),.9,R(4,7),[.06,.055,.052],.65,{dr:.15});if(R()<dt*2)sp(f.x,f.y+1,f.z,R(-.6,.8),R(1,3.4),R(-.5,.5),R(1,2.6),.03,.02,[7,2.6,.6],1,{ad:1,t:2,dr:.3})}
+ if(R()<dt*.92)sp(-6.3,2.45,-13.8,.22,R(.84,1.45),-.17,R(5,9),.43,R(2.3,3.9),[.044,.041,.039],.55,{dr:.065,fi:.18});
  if(R()<dt*1.3)sp(cam.position.x+R(-14,14),R(.4,2.4),R(-50,2),R(.2,.8),.05,0,R(9,14),3,R(6,9),[.34,.325,.305],.2,{fi:.4});
  if(state==1&&(bre-=dt)<0){bre=mix(3.4,1.9,cl(conc+(100-pl.hp)/100));snd.breath(.35+conc*.5);const q=V(0,-.11,-.38).applyQuaternion(cam.quaternion).add(cam.position);later(1,()=>{for(let i=0;i<4;i++)sp(q.x,q.y,q.z,R(-.1,.1),.12,-.45,1.3,.08,.42,[.6,.62,.65],.12,{fi:.3})})}
  if(state==1&&(pl.hp<62||conc>.35)&&(hb-=dt)<0){hb=.72;snd.heart(cl(.35+(100-pl.hp)/90))}
@@ -570,6 +739,27 @@ $('go').onclick=begin;
 
 reset();let last=0,ac=0,an=0,on=true;
 function frame(t){requestAnimationFrame(frame);if(!on||document.hidden){last=t;return}const raw=(t-last)/1000;last=t;const dt=cl(raw,.001,.05);if(!state){pl.yaw=Math.sin(now*.12)*.28;pl.pitch=.05}
- step(dt);draw();if(raw<.3){ac+=raw;if(++an==75){const f=ac/75;if(f>.026){if(dpr>.95){dpr*=.88;size()}else if(fxOn)fxOn=false;else if(dpr>.72){dpr=Math.max(.7,dpr*.86);size()}}ac=an=0}}}
+ step(dt);draw();adapt(raw)}
+// Slow recovery and a dead band keep temporary shock effects from ratcheting quality down.
+let good=0;
+function adapt(raw){
+ if(raw<=0||raw>.5||document.hidden)return;
+ ac+=raw;if(++an<75)return;
+ const f=ac/an;ac=an=0;const old=dpr;
+ if(f>.038){
+  good=0;
+  if(dpr>.96)dpr=Math.max(.96,dpr*.89);
+  else if(fxOn)fxOn=false;
+  else dpr=Math.max(.74,dpr*.89);
+ }else if(f<.0345){
+  if(++good>=(f<.028?2:5)){
+   good=0;
+   if(dpr<.96)dpr=Math.min(.96,dpr+.11);
+   else if(!fxOn)fxOn=true;
+   else dpr=Math.min(maxDpr,dpr+.1);
+  }
+ }else good=0;
+ if(dpr!==old)size();
+}
 step(.016);envUp();draw();$('go').disabled=false;$('go').textContent='Beginnen';requestAnimationFrame(t=>{last=t;frame(t)});
 window.KESSEL={step,draw,begin,pl,run(v){on=v},get clock(){return clock},get state(){return state},get info(){return ren.info.render},men:()=>men,foe:()=>foe};
